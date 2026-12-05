@@ -27,6 +27,7 @@ jobs:
           test -n "$manager"
           echo "$(dirname "$manager")" >> "$GITHUB_PATH"
           "$manager" --version
+      - uses: gradle/actions/setup-gradle@v4
       - name: Apply independent test identity
         working-directory: upstream
         run: |
@@ -45,7 +46,15 @@ jobs:
         run: |
           sdkmanager 'platforms;android-36' 'ndk;29.0.14206865'
           chmod +x gradlew
-          CI_USE_DEBUG_SIGNING=true ./gradlew :app:assembleFullRelease --no-daemon --stacktrace
+          for attempt in 1 2 3; do
+            if CI_USE_DEBUG_SIGNING=true ./gradlew :app:assembleFullRelease --no-daemon --stacktrace > build-attempt.log 2>&1; then
+              cat build-attempt.log
+              exit 0
+            fi
+            cat build-attempt.log
+            if ! grep -Eq '429|Too Many Requests' build-attempt.log || [ "$attempt" = 3 ]; then exit 1; fi
+            sleep "$((attempt * 120))"
+          done
       - name: Validate APK output
         run: |
           find upstream/app/build/outputs/apk -name '*.apk' -type f -size +0c -print | tee apk-list.txt
