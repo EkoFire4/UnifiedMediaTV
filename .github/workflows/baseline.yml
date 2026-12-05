@@ -1,4 +1,4 @@
-name: Independent branding and package verification
+name: sports workstream baseline
 on:
   push:
     paths:
@@ -83,7 +83,7 @@ jobs:
           done < apk-list.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: independent-identity-test-not-for-distribution
+          name: sports-baseline-not-for-distribution
           path: |
             upstream/app/build/outputs/apk/**/*.apk
             upstream-revision.txt
