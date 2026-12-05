@@ -1,4 +1,4 @@
-name: Independent identity build
+name: Independent branding and package verification
 on:
   push:
     paths:
@@ -13,8 +13,11 @@ jobs:
     steps:
       - name: Fetch upstream source
         run: |
-          git clone --depth 1 --recurse-submodules --shallow-submodules --branch dev https://github.com/NuvioMedia/NuvioTV.git upstream
-          git -C upstream checkout 68ef2905ce55449e23babecb5d5dc6c6368e9d8e
+          git init upstream
+          git -C upstream remote add origin https://github.com/NuvioMedia/NuvioTV.git
+          git -C upstream fetch --depth 1 origin 68ef2905ce55449e23babecb5d5dc6c6368e9d8e
+          git -C upstream checkout --detach FETCH_HEAD
+          git -C upstream submodule update --init --recursive --depth 1
           git -C upstream rev-parse HEAD | tee upstream-revision.txt
       - uses: actions/setup-java@v5
         with:
@@ -40,6 +43,14 @@ jobs:
           s = s.replace(old, 'applicationId = "com.ekofire4.unifiedmediatv"')
           s = s.replace('buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")', 'buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")')
           p.write_text(s)
+          import re
+          for resource in Path('app/src').glob('**/values*/strings.xml'):
+              original = resource.read_text()
+              changed = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>UnifiedMediaTV\g<2>', original)
+              if changed != original:
+                  resource.write_text(changed)
+          manifest = Path('app/src/main/AndroidManifest.xml')
+          manifest.write_text(manifest.read_text().replace('android:scheme="nuvio"', 'android:scheme="unifiedmediatv"'))
           PY
       - name: Build independent test APK
         working-directory: upstream
@@ -59,7 +70,15 @@ jobs:
         run: |
           find upstream/app/build/outputs/apk -name '*.apk' -type f -size +0c -print | tee apk-list.txt
           test -s apk-list.txt
-          while IFS= read -r apk; do unzip -tq "$apk"; sha256sum "$apk"; done < apk-list.txt
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+          test -n "$aapt"
+          while IFS= read -r apk; do
+            unzip -tq "$apk"
+            sha256sum "$apk"
+            "$aapt" dump badging "$apk" > apk-badging.txt
+            grep -F "package: name='com.ekofire4.unifiedmediatv'" apk-badging.txt
+            grep -F "application-label:'UnifiedMediaTV'" apk-badging.txt
+          done < apk-list.txt
       - uses: actions/upload-artifact@v4
         with:
           name: independent-identity-test-not-for-distribution
