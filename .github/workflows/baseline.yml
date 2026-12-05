@@ -8,22 +8,24 @@ permissions:
   contents: read
 jobs:
   baseline:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Fetch upstream source
         run: |
           git clone --depth 1 --recurse-submodules --shallow-submodules --branch dev https://github.com/NuvioMedia/NuvioTV.git upstream
           git -C upstream rev-parse HEAD | tee upstream-revision.txt
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
       - name: Verify preinstalled Android SDK
         run: |
           echo "Android SDK: $ANDROID_HOME"
-          command -v sdkmanager
-          sdkmanager --version
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$manager"
+          echo "$(dirname "$manager")" >> "$GITHUB_PATH"
+          "$manager" --version
       - name: Build isolated baseline
         working-directory: upstream
         run: |
