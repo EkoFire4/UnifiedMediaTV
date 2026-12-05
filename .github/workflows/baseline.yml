@@ -17,7 +17,9 @@ jobs:
           git -C upstream remote add origin https://github.com/NuvioMedia/NuvioTV.git
           git -C upstream fetch --depth 1 origin 68ef2905ce55449e23babecb5d5dc6c6368e9d8e
           git -C upstream checkout --detach FETCH_HEAD
-          git -C upstream submodule update --init --recursive --depth 1
+          # The verified upstream build uses packaged player dependencies.
+          # Do not initialise the upstream orphaned libmpv gitlink.
+          test "$(git -C upstream rev-parse HEAD)" = 68ef2905ce55449e23babecb5d5dc6c6368e9d8e
           git -C upstream rev-parse HEAD | tee upstream-revision.txt
       - uses: actions/setup-java@v5
         with:
