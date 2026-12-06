@@ -10,7 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composable (String) -> Unit) {
+fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composable (String, (@Composable (List<SpotlightItem>) -> Unit)?) -> Unit) {
     var section by remember { mutableStateOf("entertainment") }
     val dashboard = remember {
         val transport: suspend (String) -> String = { url ->
@@ -61,11 +61,10 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
         Box(Modifier.weight(1f)) {
             if (section == "sports") RefreshingSportsHome(dashboard, emptyList(), emptyList(), {}, motionEnabled = motion)
             else if (section == "entertainment") {
-                Column(Modifier.fillMaxSize()) {
-                    HomeSportsSpotlight(dashboard, motionEnabled = motion, onSports = { section = "sports" })
-                    Box(Modifier.weight(1f)) { entertainment(section) }
+                entertainment(section) { highlights ->
+                    HomeSportsSpotlight(dashboard, motionEnabled = motion, onSports = { section = "sports" }, entertainment = highlights)
                 }
-            } else entertainment(section)
+            } else entertainment(section, null)
         }
     }
 }
