@@ -22,8 +22,8 @@ jobs:
           git clone https://github.com/ahXN00/OwnTV_libmpv.git owntv-libmpv
           git -C owntv-libmpv checkout --detach 6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
           test "$(git -C owntv-libmpv rev-parse HEAD)" = 6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
-          git -C owntv-libmpv apply --check velora/native/owntv-libmpv-velora.patch
-          git -C owntv-libmpv apply velora/native/owntv-libmpv-velora.patch
+          git -C owntv-libmpv apply --check "$GITHUB_WORKSPACE"/velora/native/owntv-libmpv-velora.patch
+          git -C owntv-libmpv apply "$GITHUB_WORKSPACE"/velora/native/owntv-libmpv-velora.patch
           git -C owntv-libmpv rev-parse HEAD | tee owntv-libmpv-revision.txt
       - uses: actions/setup-java@v6
         with:
