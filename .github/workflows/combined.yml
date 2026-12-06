@@ -1,0 +1,532 @@
+name: Velora combined dependency integration
+on:
+  push:
+    paths:
+      - '.github/workflows/combined.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # Rebuilds OwnTV's native playback family (mpv, FFmpeg, JNI bridge) with unique file names and
+  # SONAMEs, from the exact OwnTV_libmpv commit that produced tv.own.owntv:libmpv:2026.12.0, so it can
+  # share one APK with NuvioTV's libmpv.so / libplayer.so / libav*.so. See native/ and docs/.
+  owntv-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: velora
+      - name: Fetch pinned OwnTV_libmpv source and apply the Velora rename patch
+        run: |
+          git clone https://github.com/ahXN00/OwnTV_libmpv.git owntv-libmpv
+          git -C owntv-libmpv checkout --detach 6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
+          test "$(git -C owntv-libmpv rev-parse HEAD)" = 6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
+          git -C owntv-libmpv apply --check "$GITHUB_WORKSPACE"/velora/native/owntv-libmpv-velora.patch
+          git -C owntv-libmpv apply "$GITHUB_WORKSPACE"/velora/native/owntv-libmpv-velora.patch
+          git -C owntv-libmpv rev-parse HEAD | tee owntv-libmpv-revision.txt
+      - name: Restore cached native build (key = OwnTV_libmpv commit + Velora patch)
+        id: nativecache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            owntv-libmpv/build/staging-maven
+            owntv-libmpv/contract.txt
+          key: owntv-native-${{ hashFiles('velora/native/owntv-libmpv-velora.patch') }}-6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
+      - uses: actions/setup-java@v6
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        with:
+          build-root-directory: owntv-libmpv
+      - name: Symlink SDK
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        working-directory: owntv-libmpv/buildscripts
+        run: |
+          mkdir sdk
+          ln -s "${ANDROID_HOME}" ./sdk/android-sdk-linux
+      - name: Install system dependencies
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm
+          sudo pip3 install --break-system-packages meson pyelftools
+      - name: Download native dependencies
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        working-directory: owntv-libmpv/buildscripts
+        env:
+          IN_CI: 1
+        run: ./download.sh
+      - name: Apply OwnTV and Velora dependency patches
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        working-directory: owntv-libmpv/buildscripts
+        run: ./patch.sh
+      - name: Build native libraries and AAR
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        working-directory: owntv-libmpv/buildscripts
+        run: ./build.sh
+      - name: Check the OwnTV build contract (renamed)
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        working-directory: owntv-libmpv
+        run: python3 tools/inspect_aar.py libmpv/build/outputs/aar/libmpv-release.aar | tee contract.txt
+      - name: Show packaged library names
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        working-directory: owntv-libmpv
+        run: |
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            echo "== $abi"
+            unzip -l libmpv/build/outputs/aar/libmpv-release.aar "jni/$abi/*" | awk '{print $4}' | grep '\.so$'
+          done
+          # No stock name may survive in the OwnTV family.
+          if unzip -Z1 libmpv/build/outputs/aar/libmpv-release.aar | grep -E '^jni/[^/]+/(libmpv|libplayer|libav[a-z]+|libsw[a-z]+)\.so$'; then
+            echo "::error::OwnTV AAR still carries a stock-named native library"; exit 1
+          fi
+      - name: Publish rebuilt libmpv to local Maven staging (same coordinates and version as upstream)
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        working-directory: owntv-libmpv
+        run: ./gradlew :libmpv:publishReleasePublicationToStagingRepository -PlibVersion=2026.12.0 --no-daemon --stacktrace
+      - name: Save native build to cache
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            owntv-libmpv/build/staging-maven
+            owntv-libmpv/contract.txt
+          key: owntv-native-${{ hashFiles('velora/native/owntv-libmpv-velora.patch') }}-6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owntv-libmpv-staging
+          path: owntv-libmpv/build/staging-maven
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owntv-libmpv-contract
+          path: |
+            owntv-libmpv/contract.txt
+            owntv-libmpv-revision.txt
+          if-no-files-found: error
+  core:
+    needs: owntv-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: velora
+      - uses: actions/download-artifact@v8
+        with:
+          name: owntv-libmpv-staging
+          path: native-staging
+      - run: |
+          git clone https://github.com/ahXN00/OwnTV_Core.git owntv
+          git -C owntv checkout --detach 3edf94bee33d3c6b77d762705d9498a7ebfe7dda
+          git -C owntv rev-parse HEAD | tee owntv-revision.txt
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # A restored Gradle cache can carry a cached "plugin not found" result from an earlier failed run.
+          cache-disabled: true
+      - name: Install required Android SDK
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$manager"
+          "$manager" --list --channel=3 > sdk-packages.txt
+          if grep -Eq '^[[:space:]]*platforms;android-37[[:space:]]*\|' sdk-packages.txt; then
+            "$manager" --channel=3 'platforms;android-37'
+          else
+            echo "::warning::API 37 unavailable; testing API 36 compatibility only"
+            "$manager" 'platforms;android-36'
+            sed -i 's/version = release(37)/version = release(36)/g' owntv/core/build.gradle.kts owntv/player-core/build.gradle.kts
+            # Experimental compatibility pins, only in the disposable API 36 checkout.
+            catalog=owntv/gradle/libs.versions.toml
+            grep -Fx 'coreKtx = "1.19.0"' "$catalog"
+            grep -Fx 'okhttp = "5.5.0"' "$catalog"
+            sed -i 's/^coreKtx = "1.19.0"$/coreKtx = "1.17.0"/; s/^okhttp = "5.5.0"$/okhttp = "5.3.2"/' "$catalog"
+            git -C owntv diff > sdk-compatibility.patch
+          fi
+      - name: Use explicitly installed Java toolchain
+        working-directory: owntv
+        run: |
+          java -version
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("settings.gradle.kts")
+          s = p.read_text()
+          block = 'plugins {\n    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"\n}\n'
+          assert s.count(block) == 1
+          p.write_text(s.replace(block, ""))
+          PY
+          printf '\norg.gradle.java.installations.auto-download=false\n' >> gradle.properties
+          git diff > ../sdk-compatibility.patch
+      - name: Compile IPTV modules
+        working-directory: owntv
+        run: |
+          chmod +x gradlew
+          # Plugin and artifact downloads occasionally fail transiently (a plugin that exists is reported
+          # "not found"); retry the identical command, never a different one.
+          for attempt in 1 2 3; do
+            ./gradlew :core:assembleRelease :player-core:assembleRelease --no-daemon --stacktrace --refresh-dependencies && exit 0
+            [ "$attempt" = 3 ] && exit 1
+            sleep 60
+          done
+      - name: Discover and run available unit tests
+        working-directory: owntv
+        run: |
+          for module in core player-core; do
+            ./gradlew ":$module:tasks" --all --no-daemon > "../$module-tasks.txt"
+            task="$(awk '$1 == "testReleaseUnitTest" {print $1; exit}' "../$module-tasks.txt")"
+            if [ -z "$task" ]; then
+              task="$(awk '$1 == "testDebugUnitTest" {print $1; exit}' "../$module-tasks.txt")"
+            fi
+            if [ -z "$task" ]; then
+              echo "::error::No recognized unit test task for $module"
+              exit 1
+            fi
+            for attempt in 1 2 3; do
+              if ./gradlew ":$module:$task" --no-daemon --stacktrace > "../$module-test.log" 2>&1; then
+                cat "../$module-test.log"
+                break
+              fi
+              cat "../$module-test.log"
+              if ! grep -Eq '429|Too Many Requests' "../$module-test.log" || [ "$attempt" = 3 ]; then exit 1; fi
+              # Use the alternate official Central endpoint for this exact module after throttling.
+              if grep -q 'nativeruntime-dist-compat' "../$module-test.log"; then
+                python3 - <<'PY'
+          from pathlib import Path
+          p=Path('settings.gradle.kts')
+          s=p.read_text()
+          marker='https://repo1.maven.org/maven2'
+          if marker not in s:
+              start=s.index('dependencyResolutionManagement')
+              pos=s.index('repositories {',start)+len('repositories {')
+              s=s[:pos]+'''
+                  exclusiveContent {
+                      forRepository { maven { url = uri("https://repo1.maven.org/maven2") } }
+                      filter { includeModule("org.robolectric", "nativeruntime-dist-compat") }
+                  }
+          '''+s[pos:]
+              p.write_text(s)
+          PY
+              fi
+              sleep "$((attempt * 120))"
+            done
+          done
+      - name: Publish pinned OwnTV modules to local Maven staging
+        working-directory: owntv
+        run: ./gradlew :core:publishReleasePublicationToStagingRepository :player-core:publishReleasePublicationToStagingRepository --no-daemon --stacktrace
+      - name: Fetch upstream source
+        run: |
+          git init upstream
+          git -C upstream remote add origin https://github.com/NuvioMedia/NuvioTV.git
+          git -C upstream fetch --depth 1 origin 68ef2905ce55449e23babecb5d5dc6c6368e9d8e
+          git -C upstream checkout --detach FETCH_HEAD
+          # The verified upstream build uses packaged player dependencies.
+          # Do not initialise the upstream orphaned libmpv gitlink.
+          test "$(git -C upstream rev-parse HEAD)" = 68ef2905ce55449e23babecb5d5dc6c6368e9d8e
+          git -C upstream rev-parse HEAD | tee upstream-revision.txt
+      - name: Apply independent test identity
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/build.gradle.kts')
+          s = p.read_text()
+          old = 'applicationId = "com.nuvio.tv"'
+          assert s.count(old) == 1
+          s = s.replace(old, 'applicationId = "com.ekofire4.unifiedmediatv"')
+          s = s.replace('buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")', 'buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")')
+          p.write_text(s)
+          import re
+          for resource in Path('app/src').glob('**/values*/strings.xml'):
+              original = resource.read_text()
+              changed = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>Velora\g<2>', original)
+              if changed != original:
+                  resource.write_text(changed)
+          manifest = Path('app/src/main/AndroidManifest.xml')
+          manifest.write_text(manifest.read_text().replace('android:scheme="nuvio"', 'android:scheme="unifiedmediatv"'))
+          PY
+      - name: Link IPTV dependencies into Velora
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('upstream/settings.gradle.kts')
+          s = p.read_text()
+          old = 'maven("https://jitpack.io")'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, old + '\n        maven { url = uri("../owntv/build/staging-maven") }\n        maven { url = uri("../native-staging"); content { includeModule("tv.own.owntv", "libmpv") } }'))
+          p = Path('upstream/app/build.gradle.kts')
+          s = p.read_text()
+          assert 'minSdk = 24' in s
+          s = s.replace('minSdk = 24', 'minSdk = 26')
+          assert 'dependencies {' in s
+          s = s.replace('dependencies {', 'dependencies {\n    implementation("tv.own.owntv:core:1.0.73")\n    implementation("tv.own.owntv:player-core:1.0.73")\n    ksp("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.20")', 1)
+          # OwnTV Core is built on Compose 1.12 / lifecycle 2.11 (compileSdk 37); Velora compiles against
+          # NuvioTV's API 36 toolchain (AGP 8.13.2). Keep NuvioTV's own versions; verify on device.
+          s += "\n\nconfigurations.configureEach {\n    resolutionStrategy {\n        force(\"androidx.compose:compose-bom:2026.05.01\")\n        eachDependency {\n            if (requested.group == \"androidx.lifecycle\") useVersion(\"2.8.7\")\n            if (requested.group == \"org.jetbrains.kotlin\" && requested.name == \"kotlin-metadata-jvm\") useVersion(\"2.4.20\")\n        }\n    }\n}\n"
+          p.write_text(s)
+          PY
+      - name: Compare native MPV libraries before selecting shared implementation
+        working-directory: upstream
+        run: |
+          cat > /tmp/velora-native.init.gradle <<'GRADLE'
+          gradle.projectsEvaluated {
+            def app = gradle.rootProject.project(':app')
+            app.tasks.register('veloraNativeAudit') {
+              doLast {
+                app.configurations.getByName('fullReleaseRuntimeClasspath').resolvedConfiguration.resolvedArtifacts.each { a ->
+                  if (a.file.name.endsWith('.aar')) println("VELORA_AAR=" + a.file.absolutePath)
+                }
+              }
+            }
+          }
+          GRADLE
+          ./gradlew -I /tmp/velora-native.init.gradle :app:veloraNativeAudit --no-daemon > native-dependencies.txt
+          python3 - <<'PY'
+          import pathlib, zipfile, hashlib, subprocess
+          out=pathlib.Path('native-audit'); out.mkdir(exist_ok=True)
+          for line in pathlib.Path('native-dependencies.txt').read_text().splitlines():
+              if not line.startswith('VELORA_AAR='): continue
+              p=pathlib.Path(line.split('=',1)[1])
+              with zipfile.ZipFile(p) as z:
+                  for name in z.namelist():
+                      if not name.startswith('jni/') or not name.endswith('.so'): continue
+                      if p.name not in ('lib.aar', 'libmpv-2026.12.0.aar') and 'mpv' not in p.name.lower(): continue
+                      data=z.read(name)
+                      dest=out / (p.stem+'-'+name.replace('/','-'))
+                      dest.write_bytes(data)
+                      print(p.name,name,len(data),hashlib.sha256(data).hexdigest())
+                      with open(str(dest)+'.symbols.txt','w') as report:
+                          subprocess.run(['readelf','-d','-Ws',str(dest)],stdout=report,check=True)
+          PY
+      - name: Compare MPV exported symbols and shared dependencies
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, re
+          root=pathlib.Path('native-audit')
+          def exports(p):
+              s=subprocess.check_output(['readelf','--dyn-syms','--wide',str(p)],text=True)
+              return {line.split()[7].split('@')[0] for line in s.splitlines() if len(line.split())>=8 and line.split()[4] in ('GLOBAL','WEAK') and line.split()[6]!='UND'}
+          def needed(p):
+              s=subprocess.check_output(['readelf','-d',str(p)],text=True)
+              return set(re.findall(r'\(NEEDED\).*?\[([^\]]+)\]',s))
+          for abi in ('arm64-v8a','armeabi-v7a','x86_64'):
+              a=root / ('lib-jni-'+abi+'-libmpv.so')
+              b=root / ('libmpv-2026.12.0-jni-'+abi+'-libmpv.so')
+              if not a.exists() or not b.exists():
+                  print(abi,'missing binary'); continue
+              x,y=exports(a),exports(b)
+              print(abi,'Nuvio exports',len(x),'OwnTV exports',len(y))
+              print('Nuvio-only MPV API:',sorted(k for k in x-y if k.startswith('mpv_')))
+              print('OwnTV-only MPV API:',sorted(k for k in y-x if k.startswith('mpv_')))
+              print('Nuvio dependencies:',sorted(needed(a)))
+              print('OwnTV dependencies:',sorted(needed(b)))
+          PY
+      - name: Audit complete native dependency families and JNI imports
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess
+          root=pathlib.Path('native-audit')
+          def symbols(p):
+              out=subprocess.check_output(['readelf','--dyn-syms','--wide',str(p)],text=True)
+              defined=set(); required=set()
+              for line in out.splitlines():
+                  v=line.split()
+                  if len(v)<8 or v[4] not in ('GLOBAL','WEAK'): continue
+                  name=v[7].split('@')[0]
+                  if v[6]=='UND':
+                      if v[4]=='GLOBAL': required.add(name)
+                  else: defined.add(name)
+              return defined,required
+          with (root/'family-comparison.symbols.txt').open('w') as report:
+              for abi in ('arm64-v8a','armeabi-v7a','x86_64'):
+                  a={p.name.split('-jni-',1)[1]:p for p in root.glob('lib-jni-'+abi+'-*.so')}
+                  b={p.name.split('-jni-',1)[1]:p for p in root.glob('libmpv-2026.12.0-jni-'+abi+'-*.so')}
+                  print(abi,'Nuvio',sorted(a),'OwnTV',sorted(b),file=report)
+                  for name in sorted(a.keys() & b.keys()):
+                      x,u=symbols(a[name]); y,v=symbols(b[name])
+                      print(name,'Nuvio-only exports',sorted(x-y),'OwnTV-only exports',sorted(y-x),file=report)
+                  for family in (a,b):
+                      for name,p in family.items():
+                          x,u=symbols(p)
+                          print(p.name,'JNI exports',sorted(k for k in x if k.startswith('Java_')),'strong imports',sorted(u),file=report)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: velora-native-compatibility-audit
+          path: |
+            upstream/native-dependencies.txt
+            upstream/native-audit/*.symbols.txt
+          if-no-files-found: error
+      - name: Integrate all sports engine components into Android source
+        run: |
+          target=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/sports
+          mkdir -p "$target"
+          cp velora/sports/android/*.kt "$target/"
+          cp velora/portal/android/*.kt "$target/"
+          ls -l "$target/"
+          test -s "$target/EventMatcher.kt"
+      - name: Connect sports-first entry to upstream home route
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt')
+          s = p.read_text()
+          start = '            HomeScreen(\n'
+          end = '            )\n        }\n'
+          assert s.count(start) == 1
+          i = s.index(start)
+          j = s.index(end, i) + len('            )\n')
+          s = s[:i] + '            com.ekofire4.unifiedmediatv.sports.SportsHomeEntry(onNavigate = { destination -> when (destination) { "profiles" -> navController.navigate(Screen.ManageProfiles.route); "discover" -> navController.navigate(Screen.Discover.route); "library" -> navController.navigate(Screen.Library.route); "search" -> navController.navigate(Screen.Search.route); "settings", "trailers" -> navController.navigate(Screen.Settings.route); else -> Unit } }) {\n' + s[i:j] + '            }\n' + s[j:]
+          p.write_text(s)
+          PY
+      - name: Connect classified entertainment sections
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          nav=Path('upstream/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt')
+          s=nav.read_text()
+          old='else -> Unit } }) {\n            HomeScreen(\n'
+          assert s.count(old)==1
+          nav.write_text(s.replace(old,'else -> Unit } }) { section, spotlight ->\n            HomeScreen(\n                veloraSection = section,\n                veloraSpotlight = spotlight,\n'))
+          p=Path('upstream/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt')
+          s=p.read_text()
+          old='    viewModel: HomeViewModel = hiltViewModel(),'
+          assert s.count(old)==1
+          s=s.replace(old,old+'\n    veloraSection: String = "entertainment",\n    veloraSpotlight: (@Composable (List<com.ekofire4.unifiedmediatv.sports.SpotlightItem>) -> Unit)? = null,')
+          old='    val latestContinueWatchingClickAction ='
+          assert s.count(old)==1
+          s=s.replace(old,'''    if (veloraSection == "movies" || veloraSection == "series") {
+              com.ekofire4.unifiedmediatv.catalogue.EntertainmentCatalogueView(
+                  rows = uiState.catalogRows,
+                  movies = veloraSection == "movies",
+                  onDetail = onNavigateToDetailStable,
+                  onSeeAll = onNavigateToCatalogSeeAll
+              )
+              return
+          }
+          '''+old)
+          old='                        when (uiState.homeLayout) {'
+          assert s.count(old)==1
+          s=s.replace(old,'''                        androidx.compose.foundation.layout.Column {
+                              val highlights = remember(uiState.heroItems, onNavigateToDetailStable) {
+                                  uiState.heroItems.filter { it.apiType == "movie" || it.apiType == "series" }.take(6).map { item ->
+                                      com.ekofire4.unifiedmediatv.sports.SpotlightItem(
+                                          item.name, item.releaseInfo.orEmpty(), item.background ?: item.poster,
+                                          if (item.apiType == "movie") "Featured movie" else "Featured series",
+                                          { onNavigateToDetailStable(item.id, item.apiType, item.sourceAddonBaseUrl.orEmpty()) }
+                                      )
+                                  }
+                              }
+                              veloraSpotlight?.invoke(highlights)
+                              androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+          '''+old)
+          old='        if (showHomeLoader) {'
+          assert s.count(old)==1
+          marker='                        }\n                    }\n                }\n            }\n        }\n\n'+old
+          assert s.count(marker)==1
+          s=s.replace(marker,'                        }\n                              }\n                          }\n                    }\n                }\n            }\n        }\n\n'+old)
+          p.write_text(s)
+          PY
+      - name: Integrate motion components
+        run: |
+          target=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/interfaceui
+          mkdir -p "$target"
+          cp velora/interface/android/VeloraSplash.kt velora/interface/android/VeloraMotion.kt "$target/"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('upstream/app/src/main/java/com/nuvio/tv/MainActivity.kt')
+          s=p.read_text()
+          start=s.index('com.nuvio.tv.ui.components.StartupSplashScreen(')
+          end=s.index('\n                        )',start)+len('\n                        )')
+          old=s[start:end]
+          assert 'modifier = Modifier.graphicsLayer { alpha = splashAlpha }' in old
+          s=s[:start]+'''com.ekofire4.unifiedmediatv.interfaceui.VeloraSplash(
+                            motionEnabled = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled(),
+                            modifier = Modifier.graphicsLayer { alpha = splashAlpha }
+                        )'''+s[end:]
+          p.write_text(s)
+          PY
+      - name: Integrate profile avatar motion
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('upstream/app/src/main/java/com/nuvio/tv/ui/components/ProfileAvatarCircle.kt')
+          s = p.read_text()
+          old = '    val imageRequest = remember(context, avatarImageUrl, imageCrossfade) {'
+          assert s.count(old) == 1
+          s = s.replace(old, '''    val motionEnabled = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()
+              val avatarScale = androidx.compose.animation.core.animateFloatAsState(
+                  targetValue = if (isSelected && motionEnabled) 1.06f else 1f,
+                  animationSpec = androidx.compose.animation.core.tween(if (motionEnabled) 220 else 0),
+                  label = "veloraProfileAvatar"
+              )
+          ''' + old)
+          old = '        modifier = modifier\n            .size(size)'
+          assert s.count(old) == 1
+          s = s.replace(old, '        modifier = modifier\n            .graphicsLayer { scaleX = avatarScale.value; scaleY = avatarScale.value }\n            .size(size)')
+          s = s.replace('import androidx.compose.ui.graphics.Color', 'import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.graphicsLayer')
+          p.write_text(s)
+          PY
+      - name: Build independent test APK
+        working-directory: upstream
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$manager" 'platforms;android-36' 'ndk;29.0.14206865'
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            if CI_USE_DEBUG_SIGNING=true ./gradlew :app:assembleFullRelease --no-daemon --stacktrace > build-attempt.log 2>&1; then
+              cat build-attempt.log
+              exit 0
+            fi
+            cat build-attempt.log
+            if ! grep -Eq '429|Too Many Requests' build-attempt.log || [ "$attempt" = 3 ]; then exit 1; fi
+            sleep "$((attempt * 120))"
+          done
+      - name: Validate APK output
+        run: |
+          find upstream/app/build/outputs/apk -name '*.apk' -type f -size +0c -print | tee apk-list.txt
+          test -s apk-list.txt
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+          test -n "$aapt"
+          while IFS= read -r apk; do
+            unzip -tq "$apk"
+            sha256sum "$apk"
+            "$aapt" dump badging "$apk" > apk-badging.txt
+            grep -F "package: name='com.ekofire4.unifiedmediatv'" apk-badging.txt
+            grep -F "application-label:'Velora'" apk-badging.txt
+          done < apk-list.txt
+      - name: Verify native isolation in the packaged APK
+        run: |
+          : > native-verification.md
+          while IFS= read -r apk; do
+            case "$apk" in
+              *universal*) req="--require-abi arm64-v8a --require-abi armeabi-v7a" ;;
+              *arm64-v8a*) req="--require-abi arm64-v8a" ;;
+              *armeabi-v7a*) req="--require-abi armeabi-v7a" ;;
+              *) req="" ;;  # x86 split: OwnTV_libmpv ships no 32-bit x86 engine, so only Nuvio is checked
+            esac
+            python3 velora/tools/verify_native.py "$apk" --report "report-$(basename "$apk").md" $req
+            cat "report-$(basename "$apk").md" >> native-verification.md
+          done < apk-list.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: velora-native-verification
+          path: native-verification.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: velora-combined-dependency-not-for-distribution
+          path: |
+            upstream/app/build/outputs/apk/**/*.apk
+            upstream-revision.txt
+            apk-list.txt
+          if-no-files-found: error
