@@ -129,6 +129,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # A restored Gradle cache can carry a cached "plugin not found" result from an earlier failed run.
+          cache-disabled: true
       - name: Install required Android SDK
         run: |
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
@@ -168,7 +171,7 @@ jobs:
           # Plugin and artifact downloads occasionally fail transiently (a plugin that exists is reported
           # "not found"); retry the identical command, never a different one.
           for attempt in 1 2 3; do
-            ./gradlew :core:assembleRelease :player-core:assembleRelease --no-daemon --stacktrace && exit 0
+            ./gradlew :core:assembleRelease :player-core:assembleRelease --no-daemon --stacktrace --refresh-dependencies && exit 0
             [ "$attempt" = 3 ] && exit 1
             sleep 60
           done
