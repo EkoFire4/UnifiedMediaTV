@@ -42,7 +42,13 @@ fun SportsDashboardFlow(state: SportsDashboardState, guide: List<GuideProgramme>
             if (hub == null) {
                 androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(groups.keys.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })) { key ->
-                        Text(groups.getValue(key).first().competition, Modifier.background(Color(0xFF30204B)).clickable { competition = key }.padding(12.dp), color = Color.White)
+                        val fixtures = groups.getValue(key)
+                        val logo = fixtures.firstNotNullOfOrNull { it.competitionLogoUrl?.takeIf { url -> url.startsWith("https://") } }
+                        Row(Modifier.background(Color(0xFF30204B)).clickable { competition = key }.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            if (logo != null) coil3.compose.AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(36.dp))
+                            Text(fixtures.first().competition, color = Color.White)
+                        }
                     }
                 }
                 SportsDashboardScreen(state, { selected = it }, Modifier.weight(1f), motionEnabled)
