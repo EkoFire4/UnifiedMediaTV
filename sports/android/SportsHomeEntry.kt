@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composable () -> Unit) {
     var sports by remember { mutableStateOf(true) }
     val dashboard = remember {
-        SportsDashboard(SportsProviderRegistry(listOf(EspnProvider { url ->
+        val transport: suspend (String) -> String = { url ->
             withContext(Dispatchers.IO) {
                 val connection = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
                 connection.connectTimeout = 8000
@@ -21,7 +21,8 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
                 try { connection.inputStream.bufferedReader().use { it.readText() } }
                 finally { connection.disconnect() }
             }
-        })))
+        }
+        SportsDashboard(SportsProviderRegistry(listOf(EspnProvider(transport), OpenLigaDbProvider(transport), OpenF1Provider(transport))))
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("velora_interface", android.content.Context.MODE_PRIVATE) }
