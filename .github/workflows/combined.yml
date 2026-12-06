@@ -25,38 +25,55 @@ jobs:
           git -C owntv-libmpv apply --check "$GITHUB_WORKSPACE"/velora/native/owntv-libmpv-velora.patch
           git -C owntv-libmpv apply "$GITHUB_WORKSPACE"/velora/native/owntv-libmpv-velora.patch
           git -C owntv-libmpv rev-parse HEAD | tee owntv-libmpv-revision.txt
+      - name: Restore cached native build (key = OwnTV_libmpv commit + Velora patch)
+        id: nativecache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            owntv-libmpv/build/staging-maven
+            owntv-libmpv/contract.txt
+          key: owntv-native-${{ hashFiles('velora/native/owntv-libmpv-velora.patch') }}-6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
       - uses: actions/setup-java@v6
+        if: steps.nativecache.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
+        if: steps.nativecache.outputs.cache-hit != 'true'
         with:
           build-root-directory: owntv-libmpv
       - name: Symlink SDK
+        if: steps.nativecache.outputs.cache-hit != 'true'
         working-directory: owntv-libmpv/buildscripts
         run: |
           mkdir sdk
           ln -s "${ANDROID_HOME}" ./sdk/android-sdk-linux
       - name: Install system dependencies
+        if: steps.nativecache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm
           sudo pip3 install --break-system-packages meson pyelftools
       - name: Download native dependencies
+        if: steps.nativecache.outputs.cache-hit != 'true'
         working-directory: owntv-libmpv/buildscripts
         env:
           IN_CI: 1
         run: ./download.sh
       - name: Apply OwnTV and Velora dependency patches
+        if: steps.nativecache.outputs.cache-hit != 'true'
         working-directory: owntv-libmpv/buildscripts
         run: ./patch.sh
       - name: Build native libraries and AAR
+        if: steps.nativecache.outputs.cache-hit != 'true'
         working-directory: owntv-libmpv/buildscripts
         run: ./build.sh
       - name: Check the OwnTV build contract (renamed)
+        if: steps.nativecache.outputs.cache-hit != 'true'
         working-directory: owntv-libmpv
         run: python3 tools/inspect_aar.py libmpv/build/outputs/aar/libmpv-release.aar | tee contract.txt
       - name: Show packaged library names
+        if: steps.nativecache.outputs.cache-hit != 'true'
         working-directory: owntv-libmpv
         run: |
           for abi in armeabi-v7a arm64-v8a x86_64; do
@@ -68,8 +85,17 @@ jobs:
             echo "::error::OwnTV AAR still carries a stock-named native library"; exit 1
           fi
       - name: Publish rebuilt libmpv to local Maven staging (same coordinates and version as upstream)
+        if: steps.nativecache.outputs.cache-hit != 'true'
         working-directory: owntv-libmpv
         run: ./gradlew :libmpv:publishReleasePublicationToStagingRepository -PlibVersion=2026.12.0 --no-daemon --stacktrace
+      - name: Save native build to cache
+        if: steps.nativecache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            owntv-libmpv/build/staging-maven
+            owntv-libmpv/contract.txt
+          key: owntv-native-${{ hashFiles('velora/native/owntv-libmpv-velora.patch') }}-6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
       - uses: actions/upload-artifact@v4
         with:
           name: owntv-libmpv-staging
