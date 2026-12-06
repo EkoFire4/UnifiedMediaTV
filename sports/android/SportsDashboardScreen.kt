@@ -1,0 +1,69 @@
+package com.ekofire4.unifiedmediatv.sports
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun SportsDashboardScreen(state: SportsDashboardState, onEvent: (ProviderEvent) -> Unit, modifier: Modifier = Modifier) {
+    LazyColumn(modifier = modifier.fillMaxSize().background(Color(0xFF090811)),
+        contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (state.featured.isNotEmpty()) {
+            item { Text("Featured events", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+            item { FixtureRow(state.featured, true, onEvent) }
+        }
+        items(state.sections, key = { it.id }) { section ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(section.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                FixtureRow(section.events, false, onEvent)
+            }
+        }
+        if (state.sections.isEmpty() && state.featured.isEmpty()) {
+            item { Text("No upcoming fixtures available", color = Color.White) }
+        }
+        if (state.unavailableProviders.isNotEmpty()) {
+            item { Text("Some sports sources are temporarily unavailable", color = Color(0xFFB9B3C8)) }
+        }
+    }
+}
+
+@Composable
+private fun FixtureRow(events: List<ProviderEvent>, featured: Boolean, onEvent: (ProviderEvent) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(events, key = { "${it.provider}:${it.sport}:${it.externalId}" }) { event ->
+            var focused by remember { mutableStateOf(false) }
+            val shape = RoundedCornerShape(16.dp)
+            val time = remember(event.kickoff) {
+                DateTimeFormatter.ofPattern("EEE d MMM · HH:mm").withZone(ZoneId.systemDefault()).format(event.kickoff)
+            }
+            Column(
+                modifier = Modifier.width(if (featured) 340.dp else 240.dp)
+                    .height(if (featured) 180.dp else 144.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .background(if (focused) Color(0xFF57309A) else Color(0xFF211A32), shape)
+                    .clickable { onEvent(event) }.padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(event.competition, color = Color(0xFFD8C4FF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(event.title, color = Color.White, fontSize = if (featured) 23.sp else 18.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(time, color = Color(0xFFE1D9EF), fontSize = 13.sp)
+            }
+        }
+    }
+}
