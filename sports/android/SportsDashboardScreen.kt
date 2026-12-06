@@ -1,5 +1,13 @@
 package com.ekofire4.unifiedmediatv.sports
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -20,17 +28,17 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun SportsDashboardScreen(state: SportsDashboardState, onEvent: (ProviderEvent) -> Unit, modifier: Modifier = Modifier) {
+fun SportsDashboardScreen(state: SportsDashboardState, onEvent: (ProviderEvent) -> Unit, modifier: Modifier = Modifier, motionEnabled: Boolean = true) {
     LazyColumn(modifier = modifier.fillMaxSize().background(Color(0xFF090811)),
         contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (state.featured.isNotEmpty()) {
             item { Text("Featured events", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
-            item { FixtureRow(state.featured, true, onEvent) }
+            item { FixtureRow(state.featured, true, onEvent, motionEnabled) }
         }
         items(state.sections, key = { it.id }) { section ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(section.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                FixtureRow(section.events, false, onEvent)
+                FixtureRow(section.events, false, onEvent, motionEnabled)
             }
         }
         if (state.sections.isEmpty() && state.featured.isEmpty()) {
@@ -43,7 +51,7 @@ fun SportsDashboardScreen(state: SportsDashboardState, onEvent: (ProviderEvent) 
 }
 
 @Composable
-private fun FixtureRow(events: List<ProviderEvent>, featured: Boolean, onEvent: (ProviderEvent) -> Unit) {
+private fun FixtureRow(events: List<ProviderEvent>, featured: Boolean, onEvent: (ProviderEvent) -> Unit, motionEnabled: Boolean) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(events, key = { "${it.provider}:${it.sport}:${it.externalId}" }) { event ->
             var focused by remember { mutableStateOf(false) }
@@ -51,18 +59,31 @@ private fun FixtureRow(events: List<ProviderEvent>, featured: Boolean, onEvent: 
             val time = remember(event.kickoff) {
                 DateTimeFormatter.ofPattern("EEE d MMM · HH:mm").withZone(ZoneId.systemDefault()).format(event.kickoff)
             }
-            Column(
+            val scale by animateFloatAsState(if (focused && motionEnabled) 1.035f else 1f, tween(if (motionEnabled) 140 else 0), label = "fixtureFocus")
+            Box(
                 modifier = Modifier.width(if (featured) 340.dp else 240.dp)
                     .height(if (featured) 180.dp else 144.dp)
                     .onFocusChanged { focused = it.isFocused }
-                    .background(if (focused) Color(0xFF57309A) else Color(0xFF211A32), shape)
-                    .clickable { onEvent(event) }.padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .clip(shape).background(Color(0xFF211A32))
+                    .border(if (focused) 2.dp else 0.dp, if (focused) Color(0xFFB58AFF) else Color.Transparent, shape)
+                    .clickable { onEvent(event) }
             ) {
+                event.artworkUrl?.takeIf { it.startsWith("https://") }?.let {
+                    AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                }
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0xB0090811), Color(0xF0090811)))))
+                Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOfNotNull(event.homeCrestUrl, event.awayCrestUrl, event.competitionLogoUrl).filter { it.startsWith("https://") }.forEach {
+                        AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(30.dp))
+                    }
+                }
                 Text(event.competition, color = Color(0xFFD8C4FF), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(event.title, color = Color.White, fontSize = if (featured) 23.sp else 18.sp,
                     fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(time, color = Color(0xFFE1D9EF), fontSize = 13.sp)
+                }
             }
         }
     }
