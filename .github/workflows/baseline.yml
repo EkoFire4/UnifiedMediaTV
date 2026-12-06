@@ -1,8 +1,9 @@
-name: interface workstream baseline
+name: Velora interface motion integration
 on:
   push:
     paths:
       - '.github/workflows/baseline.yml'
+      - 'interface/android/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - uses: actions/checkout@v4
       - name: Fetch upstream source
         run: |
           git init upstream
@@ -48,12 +50,17 @@ jobs:
           import re
           for resource in Path('app/src').glob('**/values*/strings.xml'):
               original = resource.read_text()
-              changed = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>UnifiedMediaTV\g<2>', original)
+              changed = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>Velora\g<2>', original)
               if changed != original:
                   resource.write_text(changed)
           manifest = Path('app/src/main/AndroidManifest.xml')
           manifest.write_text(manifest.read_text().replace('android:scheme="nuvio"', 'android:scheme="unifiedmediatv"'))
           PY
+      - name: Integrate motion components
+        run: |
+          target=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/interfaceui
+          mkdir -p "$target"
+          cp interface/android/*.kt "$target/"
       - name: Build independent test APK
         working-directory: upstream
         run: |
@@ -79,11 +86,11 @@ jobs:
             sha256sum "$apk"
             "$aapt" dump badging "$apk" > apk-badging.txt
             grep -F "package: name='com.ekofire4.unifiedmediatv'" apk-badging.txt
-            grep -F "application-label:'UnifiedMediaTV'" apk-badging.txt
+            grep -F "application-label:'Velora'" apk-badging.txt
           done < apk-list.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: interface-baseline-not-for-distribution
+          name: velora-motion-not-for-distribution
           path: |
             upstream/app/build/outputs/apk/**/*.apk
             upstream-revision.txt
