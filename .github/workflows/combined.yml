@@ -371,6 +371,7 @@ jobs:
           mkdir -p "$target"
           cp velora/sports/android/*.kt "$target/"
           cp velora/portal/android/*.kt "$target/"
+          cp velora/integration/owntv/OwnTvInfoAdapter.kt "$target/"
           ls -l "$target/"
           test -s "$target/EventMatcher.kt"
       - name: Connect sports-first entry to upstream home route
