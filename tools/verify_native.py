@@ -40,6 +40,8 @@ SYSTEM_LIBS = {
 }
 # The only library both families may load: the C++ runtime. Anything else shared is a failure.
 SHARED_EXCEPTION = {"libc++_shared.so"}
+# Provided by Android's libc, not by libc++ (they match the __cxa_ prefix of libc++abi but are never in-APK).
+BIONIC_LIBC = {"__cxa_atexit", "__cxa_finalize", "__cxa_thread_atexit_impl"}
 ABIS_64 = {"arm64-v8a", "x86_64"}
 PAGE = 16384
 # Symbol prefixes that belong to the families' own libraries: they must resolve inside the APK.
@@ -173,7 +175,7 @@ def main():
             scope = set()
             for m in members:
                 scope |= defined_by[m]
-            missing = sorted(s for s in libs[f]["undefined"] if FAMILY_SYMBOL.match(s) and s not in scope)
+            missing = sorted(s for s in libs[f]["undefined"] if FAMILY_SYMBOL.match(s) and s not in scope and s not in BIONIC_LIBC)
             if missing:
                 fail(f"{abi}/{f}: {len(missing)} mpv/FFmpeg/libc++ symbols unresolved in its own closure, e.g. {missing[:5]}")
 
