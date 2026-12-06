@@ -82,9 +82,28 @@ private fun FixtureRow(events: List<ProviderEvent>, featured: Boolean, onEvent: 
                 Text(event.competition, color = Color(0xFFD8C4FF), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(event.title, color = Color.White, fontSize = if (featured) 23.sp else 18.sp,
                     fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(time, color = Color(0xFFE1D9EF), fontSize = 13.sp)
+                if (event.status == EventStatus.LIVE) LiveIndicator(motionEnabled) else Text(time, color = Color(0xFFE1D9EF), fontSize = 13.sp)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LiveIndicator(motionEnabled: Boolean) {
+    var bright by remember { mutableStateOf(true) }
+    LaunchedEffect(motionEnabled) {
+        bright = true
+        if (motionEnabled) {
+            while (true) {
+                kotlinx.coroutines.delay(800)
+                bright = !bright
+            }
+        }
+    }
+    val alpha by animateFloatAsState(if (bright) 1f else 0.45f, tween(if (motionEnabled) 650 else 0), label = "livePulse")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).graphicsLayer { this.alpha = alpha }.background(Color(0xFFFF5252), androidx.compose.foundation.shape.CircleShape))
+        Text("LIVE", color = Color(0xFFFF7777), fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
