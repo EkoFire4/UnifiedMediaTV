@@ -1,0 +1,161 @@
+name: Velora combined dependency integration
+on:
+  push:
+    paths:
+      - '.github/workflows/combined.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - run: |
+          git clone https://github.com/ahXN00/OwnTV_Core.git owntv
+          git -C owntv checkout --detach 3edf94bee33d3c6b77d762705d9498a7ebfe7dda
+          git -C owntv rev-parse HEAD | tee owntv-revision.txt
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install required Android SDK
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$manager"
+          "$manager" --list --channel=3 > sdk-packages.txt
+          if grep -Eq '^[[:space:]]*platforms;android-37[[:space:]]*\|' sdk-packages.txt; then
+            "$manager" --channel=3 'platforms;android-37'
+          else
+            echo "::warning::API 37 unavailable; testing API 36 compatibility only"
+            "$manager" 'platforms;android-36'
+            sed -i 's/version = release(37)/version = release(36)/g' owntv/core/build.gradle.kts owntv/player-core/build.gradle.kts
+            # Experimental compatibility pins, only in the disposable API 36 checkout.
+            catalog=owntv/gradle/libs.versions.toml
+            grep -Fx 'coreKtx = "1.19.0"' "$catalog"
+            grep -Fx 'okhttp = "5.5.0"' "$catalog"
+            sed -i 's/^coreKtx = "1.19.0"$/coreKtx = "1.17.0"/; s/^okhttp = "5.5.0"$/okhttp = "5.3.2"/' "$catalog"
+            git -C owntv diff > sdk-compatibility.patch
+          fi
+      - name: Use explicitly installed Java toolchain
+        working-directory: owntv
+        run: |
+          java -version
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("settings.gradle.kts")
+          s = p.read_text()
+          block = 'plugins {\n    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"\n}\n'
+          assert s.count(block) == 1
+          p.write_text(s.replace(block, ""))
+          PY
+          printf '\norg.gradle.java.installations.auto-download=false\n' >> gradle.properties
+          git diff > ../sdk-compatibility.patch
+      - name: Compile IPTV modules
+        working-directory: owntv
+        run: |
+          chmod +x gradlew
+          ./gradlew :core:assembleRelease :player-core:assembleRelease --no-daemon --stacktrace
+      - name: Discover and run available unit tests
+        working-directory: owntv
+        run: |
+          for module in core player-core; do
+            ./gradlew ":$module:tasks" --all --no-daemon > "../$module-tasks.txt"
+            task="$(awk '$1 == "testReleaseUnitTest" {print $1; exit}' "../$module-tasks.txt")"
+            if [ -z "$task" ]; then
+              task="$(awk '$1 == "testDebugUnitTest" {print $1; exit}' "../$module-tasks.txt")"
+            fi
+            if [ -z "$task" ]; then
+              echo "::error::No recognized unit test task for $module"
+              exit 1
+            fi
+            ./gradlew ":$module:$task" --no-daemon --stacktrace
+          done
+      - name: Publish pinned OwnTV modules to local Maven staging
+        working-directory: owntv
+        run: ./gradlew :core:publishReleasePublicationToStagingRepository :player-core:publishReleasePublicationToStagingRepository --no-daemon --stacktrace
+      - name: Fetch upstream source
+        run: |
+          git init upstream
+          git -C upstream remote add origin https://github.com/NuvioMedia/NuvioTV.git
+          git -C upstream fetch --depth 1 origin 68ef2905ce55449e23babecb5d5dc6c6368e9d8e
+          git -C upstream checkout --detach FETCH_HEAD
+          # The verified upstream build uses packaged player dependencies.
+          # Do not initialise the upstream orphaned libmpv gitlink.
+          test "$(git -C upstream rev-parse HEAD)" = 68ef2905ce55449e23babecb5d5dc6c6368e9d8e
+          git -C upstream rev-parse HEAD | tee upstream-revision.txt
+      - name: Apply independent test identity
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/build.gradle.kts')
+          s = p.read_text()
+          old = 'applicationId = "com.nuvio.tv"'
+          assert s.count(old) == 1
+          s = s.replace(old, 'applicationId = "com.ekofire4.unifiedmediatv"')
+          s = s.replace('buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")', 'buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")')
+          p.write_text(s)
+          import re
+          for resource in Path('app/src').glob('**/values*/strings.xml'):
+              original = resource.read_text()
+              changed = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>Velora\g<2>', original)
+              if changed != original:
+                  resource.write_text(changed)
+          manifest = Path('app/src/main/AndroidManifest.xml')
+          manifest.write_text(manifest.read_text().replace('android:scheme="nuvio"', 'android:scheme="unifiedmediatv"'))
+          PY
+      - name: Link IPTV dependencies into Velora
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('upstream/settings.gradle.kts')
+          s = p.read_text()
+          old = 'maven("https://jitpack.io")'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, old + '\n        maven { url = uri("../owntv/build/staging-maven") }'))
+          p = Path('upstream/app/build.gradle.kts')
+          s = p.read_text()
+          assert 'minSdk = 24' in s
+          s = s.replace('minSdk = 24', 'minSdk = 26')
+          assert 'dependencies {' in s
+          s = s.replace('dependencies {', 'dependencies {\n    implementation("tv.own.owntv:core:1.0.73")\n    implementation("tv.own.owntv:player-core:1.0.73")', 1)
+          p.write_text(s)
+          PY
+      - name: Build independent test APK
+        working-directory: upstream
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$manager" 'platforms;android-36' 'ndk;29.0.14206865'
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            if CI_USE_DEBUG_SIGNING=true ./gradlew :app:assembleFullRelease --no-daemon --stacktrace > build-attempt.log 2>&1; then
+              cat build-attempt.log
+              exit 0
+            fi
+            cat build-attempt.log
+            if ! grep -Eq '429|Too Many Requests' build-attempt.log || [ "$attempt" = 3 ]; then exit 1; fi
+            sleep "$((attempt * 120))"
+          done
+      - name: Validate APK output
+        run: |
+          find upstream/app/build/outputs/apk -name '*.apk' -type f -size +0c -print | tee apk-list.txt
+          test -s apk-list.txt
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+          test -n "$aapt"
+          while IFS= read -r apk; do
+            unzip -tq "$apk"
+            sha256sum "$apk"
+            "$aapt" dump badging "$apk" > apk-badging.txt
+            grep -F "package: name='com.ekofire4.unifiedmediatv'" apk-badging.txt
+            grep -F "application-label:'Velora'" apk-badging.txt
+          done < apk-list.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: velora-combined-dependency-not-for-distribution
+          path: |
+            upstream/app/build/outputs/apk/**/*.apk
+            upstream-revision.txt
+            apk-list.txt
+          if-no-files-found: error
