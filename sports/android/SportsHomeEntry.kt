@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composable (String) -> Unit) {
-    var section by remember { mutableStateOf("sports") }
+    var section by remember { mutableStateOf("entertainment") }
     val dashboard = remember {
         val transport: suspend (String) -> String = { url ->
             withContext(Dispatchers.IO) {
@@ -32,9 +32,9 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
     Row(Modifier.fillMaxSize()) {
         com.ekofire4.unifiedmediatv.interfaceui.VeloraSidebar(
             items = listOf(
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("entertainment", "Home", "⌂"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("toggle", "Menu", "☰"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("sports", "Sports", "S"),
-                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("entertainment", "Entertainment", "E"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("movies", "Movies", "M"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("series", "Series", "T"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("discover", "Discover", "D"),
