@@ -61,6 +61,20 @@ jobs:
           target=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/interfaceui
           mkdir -p "$target"
           cp interface/android/*.kt "$target/"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('upstream/app/src/main/java/com/nuvio/tv/MainActivity.kt')
+          s=p.read_text()
+          start=s.index('com.nuvio.tv.ui.components.StartupSplashScreen(')
+          end=s.index('\n                        )',start)+len('\n                        )')
+          old=s[start:end]
+          assert 'modifier = Modifier.graphicsLayer { alpha = splashAlpha }' in old
+          s=s[:start]+'''com.ekofire4.unifiedmediatv.interfaceui.VeloraSplash(
+                            motionEnabled = android.animation.ValueAnimator.areAnimatorsEnabled(),
+                            modifier = Modifier.graphicsLayer { alpha = splashAlpha }
+                        )'''+s[end:]
+          p.write_text(s)
+          PY
       - name: Build independent test APK
         working-directory: upstream
         run: |
