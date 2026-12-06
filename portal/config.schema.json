@@ -19,7 +19,7 @@
     },
     "profiles": {
       "type": "array",
-      "maxItems": 10,
+      "maxItems": 6,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -50,6 +50,14 @@
           },
           "autoTrailers": {
             "type": "boolean"
+          },
+          "avatarId": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,48}$"
+          },
+          "animateAvatar": {
+            "type": "boolean",
+            "default": true
           }
         }
       }
