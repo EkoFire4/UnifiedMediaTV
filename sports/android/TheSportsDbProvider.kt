@@ -11,7 +11,7 @@ class TheSportsDbProvider(
     private val getJson: suspend (String) -> String
 ) : SportsProvider {
     override val id = "thesportsdb"
-    private val sports = mapOf("football" to "Soccer", "basketball" to "Basketball", "mma" to "Fighting", "motorsport" to "Motorsport", "cricket" to "Cricket", "ice_hockey" to "Ice Hockey")
+    private val sports = mapOf("football" to "Soccer", "basketball" to "Basketball", "mma" to "Fighting", "boxing" to "Fighting", "motorsport" to "Motorsport", "cricket" to "Cricket", "ice_hockey" to "Ice Hockey")
     override suspend fun events(sport: String, from: Instant, until: Instant): List<ProviderEvent> {
         require(from < until && Duration.between(from, until) <= Duration.ofDays(7))
         require(apiKey.matches(Regex("[A-Za-z0-9_-]+")))
@@ -27,6 +27,13 @@ class TheSportsDbProvider(
                 val e = events.optJSONObject(i) ?: continue
                 val eventId = e.optString("idEvent")
                 val title = e.optString("strEvent")
+                if (sport == "boxing" || sport == "mma") {
+                    val label = (e.optString("strLeague") + " " + title).lowercase(java.util.Locale.ROOT)
+                    val boxing = Regex("\\bboxing\\b|\\bwbc\\b|\\bwba\\b|\\bwbo\\b|\\bibf\\b").containsMatchIn(label)
+                    val mma = Regex("\\bmma\\b|\\bufc\\b|\\bbellator\\b|\\bpfl\\b").containsMatchIn(label)
+                    if (sport == "boxing" && (!boxing || mma)) continue
+                    if (sport == "mma" && (!mma || boxing)) continue
+                }
                 val timestamp = e.optString("strTimestamp")
                 val kickoff = runCatching { Instant.parse(timestamp) }.getOrNull()
                     ?: runCatching { LocalDateTime.parse(timestamp).toInstant(ZoneOffset.UTC) }.getOrNull()
