@@ -9,13 +9,43 @@ object EventEnrichment {
         .replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
         .replace(Regex("[^a-z0-9]+"), " ").trim()
 
+    // Explicit, competition-scoped aliases only; never fuzzy-match unrelated clubs.
+    private val competitions = mapOf(
+        "english premier league" to "england premier league",
+        "premier league" to "england premier league",
+        "eng 1" to "england premier league",
+        "german bundesliga" to "germany bundesliga",
+        "bundesliga" to "germany bundesliga",
+        "uefa champions league" to "uefa champions league"
+    )
+    private val englishTeams = mapOf(
+        "man utd" to "manchester united",
+        "man united" to "manchester united",
+        "man city" to "manchester city",
+        "spurs" to "tottenham hotspur",
+        "tottenham" to "tottenham hotspur",
+        "wolves" to "wolverhampton wanderers",
+        "newcastle" to "newcastle united",
+        "brighton" to "brighton and hove albion",
+        "brighton hove albion" to "brighton and hove albion"
+    )
+    private fun competition(e: ProviderEvent): String {
+        val raw = key(e.competition)
+        return if (key(e.sport) == "football") competitions[raw] ?: raw else raw
+    }
+    private fun team(value: String?, competition: String): String {
+        val raw = key(value)
+        return if (competition == "england premier league") englishTeams[raw] ?: raw else raw
+    }
+
     private fun compatible(a: ProviderEvent, b: ProviderEvent): Boolean {
         if (a.provider == b.provider || key(a.sport) != key(b.sport)) return false
-        if (key(a.competition).isEmpty() || key(a.competition) != key(b.competition)) return false
+        val league = competition(a)
+        if (league.isEmpty() || league != competition(b)) return false
         if (Duration.between(a.kickoff, b.kickoff).abs() > Duration.ofMinutes(10)) return false
-        val home = key(a.home)
-        val away = key(a.away)
-        return home.isNotEmpty() && away.isNotEmpty() && home == key(b.home) && away == key(b.away)
+        val home = team(a.home, league)
+        val away = team(a.away, league)
+        return home.isNotEmpty() && away.isNotEmpty() && home == team(b.home, league) && away == team(b.away, league)
     }
 
     fun merge(events: List<ProviderEvent>): List<ProviderEvent> {
