@@ -6,6 +6,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -23,6 +26,7 @@ fun VeloraSplash(motionEnabled: Boolean, modifier: Modifier = Modifier) {
         else reveal.snapTo(1f)
     }
     Box(modifier.fillMaxSize().background(Color(0xFF090811)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(Modifier.size(128.dp).graphicsLayer {
             alpha = reveal.value
             scaleX = 0.85f + 0.15f * reveal.value
@@ -35,6 +39,11 @@ fun VeloraSplash(motionEnabled: Boolean, modifier: Modifier = Modifier) {
             }
             drawPath(polygon(listOf(Offset(.05f,.12f),Offset(.25f,.12f),Offset(.5f,.65f),Offset(.75f,.12f),Offset(.95f,.12f),Offset(.5f,.95f))), Color(0xFF9254F5))
             drawPath(polygon(listOf(Offset(.39f,.12f),Offset(.61f,.12f),Offset(.5f,.35f))), Color(0xFFE2C4FF))
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Velora", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.graphicsLayer { alpha = reveal.value })
+        Spacer(Modifier.height(8.dp))
+        Text("Sports · Entertainment · Live TV", color = Color(0xFFC5B7DE), fontSize = 14.sp, modifier = Modifier.graphicsLayer { alpha = reveal.value })
         }
     }
 }
