@@ -58,8 +58,14 @@ object EventEnrichment {
                 compatible(event, candidate) && primary.count { compatible(it, candidate) } == 1
             }.groupBy { it.provider }.values.filter { it.size == 1 }.flatten()
             matches.forEach { consumed += it.provider to it.externalId }
-            event.copy(artworkUrl = event.artworkUrl ?: matches.sortedBy { if (it.provider == "thesportsdb") 0 else 1 }
-                .firstNotNullOfOrNull { it.artworkUrl })
+            val artworkSources = matches.sortedWith(compareBy<ProviderEvent> { if (it.provider == "thesportsdb") 0 else 1 }.thenBy { it.provider })
+            fun safeUrl(url: String?): String? = url?.takeIf { it.startsWith("https://") && it.length > 8 }
+            event.copy(
+                artworkUrl = safeUrl(event.artworkUrl) ?: artworkSources.firstNotNullOfOrNull { safeUrl(it.artworkUrl) },
+                homeCrestUrl = safeUrl(event.homeCrestUrl) ?: artworkSources.firstNotNullOfOrNull { safeUrl(it.homeCrestUrl) },
+                awayCrestUrl = safeUrl(event.awayCrestUrl) ?: artworkSources.firstNotNullOfOrNull { safeUrl(it.awayCrestUrl) },
+                competitionLogoUrl = safeUrl(event.competitionLogoUrl) ?: artworkSources.firstNotNullOfOrNull { safeUrl(it.competitionLogoUrl) }
+            )
         }
         return (enriched + secondary.filter { (it.provider to it.externalId) !in consumed }).sortedBy { it.kickoff }
     }
