@@ -70,7 +70,15 @@ jobs:
               echo "::error::No recognized unit test task for $module"
               exit 1
             fi
-            ./gradlew ":$module:$task" --no-daemon --stacktrace
+            for attempt in 1 2 3; do
+              if ./gradlew ":$module:$task" --no-daemon --stacktrace > "../$module-test.log" 2>&1; then
+                cat "../$module-test.log"
+                break
+              fi
+              cat "../$module-test.log"
+              if ! grep -Eq '429|Too Many Requests' "../$module-test.log" || [ "$attempt" = 3 ]; then exit 1; fi
+              sleep "$((attempt * 120))"
+            done
           done
       - name: Publish pinned OwnTV modules to local Maven staging
         working-directory: owntv
