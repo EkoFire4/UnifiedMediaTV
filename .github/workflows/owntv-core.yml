@@ -12,7 +12,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - run: |
-          git clone --depth 1 https://github.com/ahXN00/OwnTV_Core.git owntv
+          git clone https://github.com/ahXN00/OwnTV_Core.git owntv
+          git -C owntv checkout --detach 3edf94bee33d3c6b77d762705d9498a7ebfe7dda
           git -C owntv rev-parse HEAD | tee owntv-revision.txt
       - uses: actions/setup-java@v5
         with:
@@ -30,6 +31,11 @@ jobs:
             echo "::warning::API 37 unavailable; testing API 36 compatibility only"
             "$manager" 'platforms;android-36'
             sed -i 's/version = release(37)/version = release(36)/g' owntv/core/build.gradle.kts owntv/player-core/build.gradle.kts
+            # Experimental compatibility pins, only in the disposable API 36 checkout.
+            catalog=owntv/gradle/libs.versions.toml
+            grep -Fx 'coreKtx = "1.19.0"' "$catalog"
+            grep -Fx 'okhttp = "5.5.0"' "$catalog"
+            sed -i 's/^coreKtx = "1.19.0"$/coreKtx = "1.17.0"/; s/^okhttp = "5.5.0"$/okhttp = "5.3.2"/' "$catalog"
             git -C owntv diff > sdk-compatibility.patch
           fi
       - name: Compile IPTV modules
