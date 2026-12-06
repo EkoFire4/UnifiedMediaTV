@@ -81,6 +81,34 @@ jobs:
           s = s[:i] + '            com.ekofire4.unifiedmediatv.sports.SportsHomeEntry(onNavigate = { destination -> when (destination) { "discover" -> navController.navigate(Screen.Discover.route); "library" -> navController.navigate(Screen.Library.route); "search" -> navController.navigate(Screen.Search.route); "settings", "trailers" -> navController.navigate(Screen.Settings.route); else -> Unit } }) {\n' + s[i:j] + '            }\n' + s[j:]
           p.write_text(s)
           PY
+      - name: Connect classified entertainment sections
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          nav=Path('upstream/app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt')
+          s=nav.read_text()
+          old='else -> Unit } }) {\n            HomeScreen(\n'
+          assert s.count(old)==1
+          nav.write_text(s.replace(old,'else -> Unit } }) { section ->\n            HomeScreen(\n                veloraSection = section,\n'))
+          p=Path('upstream/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt')
+          s=p.read_text()
+          old='    viewModel: HomeViewModel = hiltViewModel(),'
+          assert s.count(old)==1
+          s=s.replace(old,old+'\n    veloraSection: String = "entertainment",')
+          old='    val latestContinueWatchingClickAction ='
+          assert s.count(old)==1
+          s=s.replace(old,'''    if (veloraSection == "movies" || veloraSection == "series") {
+              com.ekofire4.unifiedmediatv.catalogue.EntertainmentCatalogueView(
+                  rows = uiState.catalogRows,
+                  movies = veloraSection == "movies",
+                  onDetail = onNavigateToDetailStable,
+                  onSeeAll = onNavigateToCatalogSeeAll
+              )
+              return
+          }
+          '''+old)
+          p.write_text(s)
+          PY
       - name: Integrate motion components
         run: |
           target=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/interfaceui
