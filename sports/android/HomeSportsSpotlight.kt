@@ -16,11 +16,21 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 
+data class SpotlightItem(val title: String, val subtitle: String, val artwork: String?, val label: String, val onOpen: () -> Unit)
+
 @Composable
-fun HomeSportsSpotlight(dashboard: SportsDashboard, motionEnabled: Boolean, onSports: () -> Unit) {
+fun HomeSportsSpotlight(dashboard: SportsDashboard, motionEnabled: Boolean, onSports: () -> Unit, entertainment: List<SpotlightItem> = emptyList()) {
     val feed = remember(dashboard) { dashboard.observe() }
     val state by feed.collectAsState(initial = null)
-    val events = state?.featured.orEmpty()
+    val events = remember(state, entertainment, onSports) {
+        val sports = state?.featured.orEmpty().map { event ->
+            SpotlightItem(event.title, event.competition, event.artworkUrl,
+                if (event.status == EventStatus.LIVE) "LIVE • Sports" else "Upcoming sports", onSports)
+        }
+        val live = sports.filter { it.label.startsWith("LIVE") }
+        val upcoming = sports.filterNot { it.label.startsWith("LIVE") }
+        live + entertainment.take(6) + upcoming
+    }
     var index by remember(events) { mutableStateOf(0) }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(events, focused, motionEnabled) {
@@ -32,15 +42,15 @@ fun HomeSportsSpotlight(dashboard: SportsDashboard, motionEnabled: Boolean, onSp
         }
     }
     if (events.isEmpty()) return
-    Button(onClick = onSports, modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }) {
+    Button(onClick = { events[index].onOpen() }, modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }) {
         Crossfade(targetState = events[index], animationSpec = tween(if (motionEnabled) 350 else 0), label = "Sports spotlight") { event ->
             Box(Modifier.fillMaxWidth().height(150.dp).background(Color(0xFF211633))) {
-                AsyncImage(model = event.artworkUrl, contentDescription = null,
+                AsyncImage(model = event.artwork, contentDescription = null,
                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xCC100D20)).padding(12.dp)) {
-                    Text(if (event.status == EventStatus.LIVE) "LIVE • Sports" else "Upcoming sports", color = Color(0xFFC5A5FF))
+                    Text(event.label, color = Color(0xFFC5A5FF))
                     Text(event.title, color = Color.White, maxLines = 1)
-                    Text(event.competition, color = Color.White, maxLines = 1)
+                    Text(event.subtitle, color = Color.White, maxLines = 1)
                 }
             }
         }
