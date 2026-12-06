@@ -1,8 +1,9 @@
-name: portal workstream baseline
+name: Android portal integration
 on:
   push:
     paths:
       - '.github/workflows/baseline.yml'
+      - 'portal/android/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - uses: actions/checkout@v4
       - name: Fetch upstream source
         run: |
           git init upstream
@@ -54,6 +56,12 @@ jobs:
           manifest = Path('app/src/main/AndroidManifest.xml')
           manifest.write_text(manifest.read_text().replace('android:scheme="nuvio"', 'android:scheme="unifiedmediatv"'))
           PY
+      - name: Compile portal Android components with upstream
+        run: |
+          target=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/portal
+          mkdir -p "$target"
+          cp portal/android/*.kt "$target/"
+          ls -l "$target"
       - name: Build independent test APK
         working-directory: upstream
         run: |
@@ -83,7 +91,7 @@ jobs:
           done < apk-list.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: portal-baseline-not-for-distribution
+          name: portal-integration-not-for-distribution
           path: |
             upstream/app/build/outputs/apk/**/*.apk
             upstream-revision.txt
