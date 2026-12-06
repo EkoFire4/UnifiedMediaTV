@@ -131,6 +131,46 @@ jobs:
           s = s.replace('dependencies {', 'dependencies {\n    implementation("tv.own.owntv:core:1.0.73")\n    implementation("tv.own.owntv:player-core:1.0.73")', 1)
           p.write_text(s)
           PY
+      - name: Compare native MPV libraries before selecting shared implementation
+        working-directory: upstream
+        run: |
+          cat > /tmp/velora-native.init.gradle <<'GRADLE'
+          gradle.projectsEvaluated {
+            def app = gradle.rootProject.project(':app')
+            app.tasks.register('veloraNativeAudit') {
+              doLast {
+                app.configurations.getByName('fullReleaseRuntimeClasspath').resolvedConfiguration.resolvedArtifacts.each { a ->
+                  if (a.file.name.endsWith('.aar')) println("VELORA_AAR=" + a.file.absolutePath)
+                }
+              }
+            }
+          }
+          GRADLE
+          ./gradlew -I /tmp/velora-native.init.gradle :app:veloraNativeAudit --no-daemon > native-dependencies.txt
+          python3 - <<'PY'
+          import pathlib, zipfile, hashlib, subprocess
+          out=pathlib.Path('native-audit'); out.mkdir(exist_ok=True)
+          for line in pathlib.Path('native-dependencies.txt').read_text().splitlines():
+              if not line.startswith('VELORA_AAR='): continue
+              p=pathlib.Path(line.split('=',1)[1])
+              with zipfile.ZipFile(p) as z:
+                  for name in z.namelist():
+                      if not name.startswith('jni/') or not name.endswith('.so'): continue
+                      if 'mpv' not in p.name.lower() and 'mpv' not in name.lower(): continue
+                      data=z.read(name)
+                      dest=out / (p.stem+'-'+name.replace('/','-'))
+                      dest.write_bytes(data)
+                      print(p.name,name,len(data),hashlib.sha256(data).hexdigest())
+                      with open(str(dest)+'.symbols.txt','w') as report:
+                          subprocess.run(['readelf','-d','-Ws',str(dest)],stdout=report,check=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: velora-native-compatibility-audit
+          path: |
+            upstream/native-dependencies.txt
+            upstream/native-audit/*.symbols.txt
+          if-no-files-found: error
       - name: Build independent test APK
         working-directory: upstream
         run: |
