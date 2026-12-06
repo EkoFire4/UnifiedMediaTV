@@ -23,7 +23,15 @@ jobs:
         run: |
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           test -n "$manager"
-          "$manager" 'platforms;android-37'
+          "$manager" --list --channel=3 > sdk-packages.txt
+          if grep -Eq '^[[:space:]]*platforms;android-37[[:space:]]*\|' sdk-packages.txt; then
+            "$manager" --channel=3 'platforms;android-37'
+          else
+            echo "::warning::API 37 unavailable; testing API 36 compatibility only"
+            "$manager" 'platforms;android-36'
+            sed -i 's/version = release(37)/version = release(36)/g' owntv/core/build.gradle.kts owntv/player-core/build.gradle.kts
+            git -C owntv diff > sdk-compatibility.patch
+          fi
       - name: Compile and test IPTV modules
         working-directory: owntv
         run: |
@@ -35,5 +43,7 @@ jobs:
           name: owntv-core-diagnostics
           path: |
             owntv-revision.txt
+            sdk-packages.txt
+            sdk-compatibility.patch
             owntv/**/build/outputs/aar/*.aar
             owntv/**/build/test-results/**/*.xml
