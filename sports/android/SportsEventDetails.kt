@@ -37,7 +37,7 @@ fun SportsDashboardFlow(state: SportsDashboardState, guide: List<GuideProgramme>
     val hub = competition
     BackHandler(enabled = event != null || hub != null) { if (event != null) selected = null else competition = null }
     if (event == null) {
-        val groups = state.sections.flatMap { it.events }.groupBy { it.sport to it.competition.trim().lowercase(Locale.ROOT) }.filterKeys { it.second.isNotEmpty() }
+        val groups = (state.featured + state.sections.flatMap { it.events }).distinctBy { Triple(it.provider, it.sport, it.externalId) }.groupBy { it.sport to it.competition.trim().lowercase(Locale.ROOT) }.filterKeys { it.second.isNotEmpty() }
         Column(modifier.fillMaxSize().background(Color(0xFF090811))) {
             if (hub == null) {
                 androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
