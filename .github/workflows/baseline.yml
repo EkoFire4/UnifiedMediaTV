@@ -5,6 +5,7 @@ on:
       - '.github/workflows/baseline.yml'
       - 'sports/android/**'
       - 'portal/android/**'
+      - 'interface/android/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -78,6 +79,25 @@ jobs:
           i = s.index(start)
           j = s.index(end, i) + len('            )\n')
           s = s[:i] + '            com.ekofire4.unifiedmediatv.sports.SportsHomeEntry(onNavigate = { destination -> when (destination) { "discover" -> navController.navigate(Screen.Discover.route); "library" -> navController.navigate(Screen.Library.route); "search" -> navController.navigate(Screen.Search.route); "settings", "trailers" -> navController.navigate(Screen.Settings.route); else -> Unit } }) {\n' + s[i:j] + '            }\n' + s[j:]
+          p.write_text(s)
+          PY
+      - name: Integrate motion components
+        run: |
+          target=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/interfaceui
+          mkdir -p "$target"
+          cp interface/android/VeloraSplash.kt interface/android/VeloraMotion.kt "$target/"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('upstream/app/src/main/java/com/nuvio/tv/MainActivity.kt')
+          s=p.read_text()
+          start=s.index('com.nuvio.tv.ui.components.StartupSplashScreen(')
+          end=s.index('\n                        )',start)+len('\n                        )')
+          old=s[start:end]
+          assert 'modifier = Modifier.graphicsLayer { alpha = splashAlpha }' in old
+          s=s[:start]+'''com.ekofire4.unifiedmediatv.interfaceui.VeloraSplash(
+                            motionEnabled = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled(),
+                            modifier = Modifier.graphicsLayer { alpha = splashAlpha }
+                        )'''+s[end:]
           p.write_text(s)
           PY
       - name: Build independent test APK
