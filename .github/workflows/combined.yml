@@ -165,7 +165,13 @@ jobs:
         working-directory: owntv
         run: |
           chmod +x gradlew
-          ./gradlew :core:assembleRelease :player-core:assembleRelease --no-daemon --stacktrace
+          # Plugin and artifact downloads occasionally fail transiently (a plugin that exists is reported
+          # "not found"); retry the identical command, never a different one.
+          for attempt in 1 2 3; do
+            ./gradlew :core:assembleRelease :player-core:assembleRelease --no-daemon --stacktrace && exit 0
+            [ "$attempt" = 3 ] && exit 1
+            sleep 60
+          done
       - name: Discover and run available unit tests
         working-directory: owntv
         run: |
