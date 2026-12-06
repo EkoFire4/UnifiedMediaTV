@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -31,10 +32,27 @@ fun matchedSportsChannels(event: ProviderEvent, guide: List<GuideProgramme>, cha
 fun SportsDashboardFlow(state: SportsDashboardState, guide: List<GuideProgramme>, channels: List<ConfiguredSportsChannel>,
     onChannel: (ConfiguredSportsChannel) -> Unit, modifier: Modifier = Modifier, motionEnabled: Boolean = true) {
     var selected by remember { mutableStateOf<ProviderEvent?>(null) }
+    var competition by remember { mutableStateOf<Pair<String, String>?>(null) }
     val event = selected
-    BackHandler(enabled = event != null) { selected = null }
+    val hub = competition
+    BackHandler(enabled = event != null || hub != null) { if (event != null) selected = null else competition = null }
     if (event == null) {
-        SportsDashboardScreen(state, { selected = it }, modifier, motionEnabled)
+        val groups = state.sections.flatMap { it.events }.groupBy { it.sport to it.competition.trim().lowercase(Locale.ROOT) }.filterKeys { it.second.isNotEmpty() }
+        Column(modifier.fillMaxSize().background(Color(0xFF090811))) {
+            if (hub == null) {
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(groups.keys.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })) { key ->
+                        Text(groups.getValue(key).first().competition, Modifier.background(Color(0xFF30204B)).clickable { competition = key }.padding(12.dp), color = Color.White)
+                    }
+                }
+                SportsDashboardScreen(state, { selected = it }, Modifier.weight(1f), motionEnabled)
+            } else {
+                Text("All competitions", Modifier.clickable { competition = null }.padding(16.dp), color = Color.White)
+                val fixtures = groups[hub].orEmpty().sortedBy { it.kickoff }
+                val filtered = SportsDashboardState(emptyList(), listOf(SportsDashboardSection("competition", fixtures.firstOrNull()?.competition ?: hub.second, fixtures)), state.unavailableProviders)
+                SportsDashboardScreen(filtered, { selected = it }, Modifier.weight(1f), motionEnabled)
+            }
+        }
     } else {
         val matches = remember(event, guide, channels) { matchedSportsChannels(event, guide, channels) }
         LazyColumn(modifier.fillMaxSize().background(Color(0xFF090811)), contentPadding = PaddingValues(24.dp),
