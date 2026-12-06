@@ -1,9 +1,10 @@
-name: Android sports integration
+name: Android Velora feature integration
 on:
   push:
     paths:
       - '.github/workflows/baseline.yml'
       - 'sports/android/**'
+      - 'portal/android/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,7 +51,7 @@ jobs:
           import re
           for resource in Path('app/src').glob('**/values*/strings.xml'):
               original = resource.read_text()
-              changed = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>UnifiedMediaTV\g<2>', original)
+              changed = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>Velora\g<2>', original)
               if changed != original:
                   resource.write_text(changed)
           manifest = Path('app/src/main/AndroidManifest.xml')
@@ -61,6 +62,7 @@ jobs:
           target=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/sports
           mkdir -p "$target"
           cp sports/android/*.kt "$target/"
+          cp portal/android/*.kt "$target/"
           ls -l "$target/"
           test -s "$target/EventMatcher.kt"
       - name: Connect sports-first entry to upstream home route
@@ -103,11 +105,11 @@ jobs:
             sha256sum "$apk"
             "$aapt" dump badging "$apk" > apk-badging.txt
             grep -F "package: name='com.ekofire4.unifiedmediatv'" apk-badging.txt
-            grep -F "application-label:'UnifiedMediaTV'" apk-badging.txt
+            grep -F "application-label:'Velora'" apk-badging.txt
           done < apk-list.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: sports-integration-not-for-distribution
+          name: velora-feature-integration-not-for-distribution
           path: |
             upstream/app/build/outputs/apk/**/*.apk
             upstream-revision.txt
