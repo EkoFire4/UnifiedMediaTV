@@ -13,11 +13,23 @@ fun MultiviewHost(
     session: MultiSession,
     onSessionChange: (MultiSession) -> Unit,
     resolveStream: (String) -> String?,
-    onRequestChannel: (() -> Unit)? = null
+    onRequestChannel: (() -> Unit)? = null,
+    channels: List<MultiviewChannelChoice> = emptyList(),
+    providerLimit: Int? = null,
+    validatedDeviceLimit: Int = 2
 ) {
+    var pickerOpen by remember { mutableStateOf(false) }
+    if (pickerOpen) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            confirmButton = {},
+            text = { MultiviewChannelPicker(session, channels, providerLimit,
+                onSessionChange, { pickerOpen = false }, validatedDeviceLimit) }
+        )
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-            if (onRequestChannel != null) TextButton(onClick = onRequestChannel, enabled = session.channels.size < session.limit) { Text("Add channel") }
+            if (onRequestChannel != null || channels.isNotEmpty()) TextButton(onClick = { if (onRequestChannel != null) onRequestChannel() else pickerOpen = true }, enabled = session.channels.size < session.limit) { Text("Add channel") }
             MultiLayout.entries.filter { it.slots == session.channels.size }.forEach { layout ->
                 TextButton(onClick = { onSessionChange(session.selectLayout(layout)) }, enabled = layout != session.layout) { Text(layout.name) }
             }
