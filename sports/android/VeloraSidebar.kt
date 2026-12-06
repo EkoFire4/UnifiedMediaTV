@@ -20,7 +20,7 @@ data class VeloraNavItem(val id: String, val label: String, val symbol: String)
 @Composable
 fun VeloraSidebar(items: List<VeloraNavItem>, selectedId: String, expanded: Boolean,
                   motionEnabled: Boolean, onSelect: (String) -> Unit,
-                  modifier: Modifier = Modifier) {
+                  modifier: Modifier = Modifier, profileHeader: @Composable () -> Unit = {}) {
     val width by animateDpAsState(if (expanded) 220.dp else 64.dp,
         tween(if (motionEnabled) 180 else 0), label = "Velora sidebar")
     Column(modifier.width(width).fillMaxHeight().background(Color(0xFF100D20)).padding(8.dp),
@@ -30,6 +30,7 @@ fun VeloraSidebar(items: List<VeloraNavItem>, selectedId: String, expanded: Bool
             Text(if (expanded) "«" else "»", color = Color.White, fontSize = 22.sp,
                 modifier = Modifier.clickable { onSelect("toggle") }.padding(horizontal = 12.dp))
         }
+        profileHeader()
         items.forEach { item ->
             key(item.id) {
                 var focused by remember { mutableStateOf(false) }
