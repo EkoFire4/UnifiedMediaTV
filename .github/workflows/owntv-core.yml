@@ -32,11 +32,26 @@ jobs:
             sed -i 's/version = release(37)/version = release(36)/g' owntv/core/build.gradle.kts owntv/player-core/build.gradle.kts
             git -C owntv diff > sdk-compatibility.patch
           fi
-      - name: Compile and test IPTV modules
+      - name: Compile IPTV modules
         working-directory: owntv
         run: |
           chmod +x gradlew
-          ./gradlew :core:assembleRelease :player-core:assembleRelease :core:testReleaseUnitTest :player-core:testReleaseUnitTest --no-daemon --stacktrace
+          ./gradlew :core:assembleRelease :player-core:assembleRelease --no-daemon --stacktrace
+      - name: Discover and run available unit tests
+        working-directory: owntv
+        run: |
+          for module in core player-core; do
+            ./gradlew ":$module:tasks" --all --no-daemon > "../$module-tasks.txt"
+            task="$(awk '$1 == "testReleaseUnitTest" {print $1; exit}' "../$module-tasks.txt")"
+            if [ -z "$task" ]; then
+              task="$(awk '$1 == "testDebugUnitTest" {print $1; exit}' "../$module-tasks.txt")"
+            fi
+            if [ -z "$task" ]; then
+              echo "::error::No recognized unit test task for $module"
+              exit 1
+            fi
+            ./gradlew ":$module:$task" --no-daemon --stacktrace
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -44,6 +59,8 @@ jobs:
           path: |
             owntv-revision.txt
             sdk-packages.txt
+            core-tasks.txt
+            player-core-tasks.txt
             sdk-compatibility.patch
             owntv/**/build/outputs/aar/*.aar
             owntv/**/build/test-results/**/*.xml
