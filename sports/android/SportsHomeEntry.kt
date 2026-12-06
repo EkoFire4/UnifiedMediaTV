@@ -10,7 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SportsHomeEntry(entertainment: @Composable () -> Unit) {
+fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composable () -> Unit) {
     var sports by remember { mutableStateOf(true) }
     val dashboard = remember {
         SportsDashboard(SportsProviderRegistry(listOf(EspnProvider { url ->
@@ -30,11 +30,15 @@ fun SportsHomeEntry(entertainment: @Composable () -> Unit) {
             items = listOf(
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("toggle", "Menu", "☰"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("sports", "Sports", "S"),
-                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("entertainment", "Entertainment", "E")
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("entertainment", "Entertainment", "E"),
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("discover", "Discover", "D"),
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("library", "Library", "L"),
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("search", "Search", "⌕"),
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("settings", "Settings", "⚙")
             ),
             selectedId = if (sports) "sports" else "entertainment",
             expanded = expanded, motionEnabled = motion,
-            onSelect = { when (it) { "toggle" -> expanded = !expanded; "sports" -> sports = true; "entertainment" -> sports = false } }
+            onSelect = { when (it) { "toggle" -> expanded = !expanded; "sports" -> sports = true; "entertainment" -> sports = false; else -> onNavigate(it) } }
         )
         Box(Modifier.weight(1f)) {
             if (sports) RefreshingSportsHome(dashboard, emptyList(), emptyList(), {}, motionEnabled = motion)
