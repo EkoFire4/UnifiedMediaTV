@@ -16,7 +16,7 @@ data class SportsDashboardState(
 )
 
 class SportsDashboard(private val registry: SportsProviderRegistry) {
-    private val sports = listOf("football", "mma", "motorsport", "basketball", "cricket", "american_football", "baseball", "ice_hockey")
+    private val sports = listOf("football", "mma", "boxing", "motorsport", "basketball", "cricket", "american_football", "baseball", "ice_hockey")
     suspend fun load(now: Instant): SportsDashboardState = coroutineScope {
         val limit = Semaphore(3)
         val until = now.plus(Duration.ofDays(7))
@@ -26,7 +26,7 @@ class SportsDashboard(private val registry: SportsProviderRegistry) {
         val events = batches.flatMap { it.events }.distinctBy { Triple(it.provider, it.sport, it.externalId) }.sortedBy { it.kickoff }
         val featured = events.filter { it.kickoff < now.plus(Duration.ofHours(24)) }
             .sortedWith(compareBy<ProviderEvent> { it.artworkUrl == null }.thenBy { it.kickoff }).take(8)
-        val sections = sports.mapNotNull { sport ->
+        val sections = sports.filterNot { it == "mma" || it == "boxing" }.mapNotNull { sport ->
             val fixtures = events.filter { it.sport == sport }.take(30)
             if (fixtures.isEmpty()) null else SportsDashboardSection(
                 sport,
@@ -40,6 +40,17 @@ class SportsDashboard(private val registry: SportsProviderRegistry) {
                 fixtures
             )
         }
-        SportsDashboardState(featured, sections, batches.flatMap { it.unavailable }.toSet())
+        val fights = events.filter { it.sport == "mma" || it.sport == "boxing" }.take(30)
+        val major = events.filter { event ->
+            val league = event.competition.lowercase(java.util.Locale.ROOT)
+            event.sport == "mma" || event.sport == "boxing" ||
+                league.contains("champions league") || league.contains("world cup") ||
+                league.contains("formula 1") || league.contains("super bowl")
+        }.take(20)
+        val highlights = buildList {
+            if (major.isNotEmpty()) add(SportsDashboardSection("major", "Major Events", major))
+            if (fights.isNotEmpty()) add(SportsDashboardSection("fights", "Fight Night", fights))
+        }
+        SportsDashboardState(featured, highlights + sections, batches.flatMap { it.unavailable }.toSet())
     }
 }
