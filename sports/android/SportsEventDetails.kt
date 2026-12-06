@@ -75,3 +75,19 @@ fun SportsDashboardFlow(state: SportsDashboardState, guide: List<GuideProgramme>
         }
     }
 }
+
+@Composable
+fun RefreshingSportsHome(dashboard: SportsDashboard, guide: List<GuideProgramme>,
+    channels: List<ConfiguredSportsChannel>, onChannel: (ConfiguredSportsChannel) -> Unit,
+    modifier: Modifier = Modifier, motionEnabled: Boolean = true) {
+    val updates = remember(dashboard) { dashboard.observe() }
+    val state by updates.collectAsState(initial = null as SportsDashboardState?)
+    val current = state
+    if (current == null) {
+        Box(modifier.fillMaxSize().background(Color(0xFF090811)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Text("Loading sports fixtures…", color = Color.White)
+        }
+    } else {
+        SportsDashboardFlow(current, guide, channels, onChannel, modifier, motionEnabled)
+    }
+}
