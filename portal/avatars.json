@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "maxProfiles": 6,
+  "animation": {
+    "trigger": "focus",
+    "durationMs": 700,
+    "respectReducedMotion": true
+  },
+  "avatars": [
+    {
+      "id": "lion",
+      "name": "Lion",
+      "glyph": "🦁",
+      "background": "#67412D"
+    },
+    {
+      "id": "wolf",
+      "name": "Wolf",
+      "glyph": "🐺",
+      "background": "#343D66"
+    },
+    {
+      "id": "fox",
+      "name": "Fox",
+      "glyph": "🦊",
+      "background": "#713A43"
+    },
+    {
+      "id": "dragon",
+      "name": "Dragon",
+      "glyph": "🐉",
+      "background": "#31554A"
+    },
+    {
+      "id": "robot",
+      "name": "Robot",
+      "glyph": "🤖",
+      "background": "#483A79"
+    },
+    {
+      "id": "owl",
+      "name": "Owl",
+      "glyph": "🦉",
+      "background": "#51435D"
+    },
+    {
+      "id": "panda",
+      "name": "Panda",
+      "glyph": "🐼",
+      "background": "#39434D"
+    },
+    {
+      "id": "astronaut",
+      "name": "Astronaut",
+      "glyph": "🧑‍🚀",
+      "background": "#273D65"
+    }
+  ]
+}
