@@ -107,6 +107,26 @@ jobs:
               return
           }
           '''+old)
+          old='                        when (uiState.homeLayout) {'
+          assert s.count(old)==1
+          s=s.replace(old,'''                        androidx.compose.foundation.layout.Column {
+                              val highlights = remember(uiState.heroItems, onNavigateToDetailStable) {
+                                  uiState.heroItems.filter { it.apiType == "movie" || it.apiType == "series" }.take(6).map { item ->
+                                      com.ekofire4.unifiedmediatv.sports.SpotlightItem(
+                                          item.name, item.releaseInfo.orEmpty(), item.background ?: item.poster,
+                                          if (item.apiType == "movie") "Featured movie" else "Featured series",
+                                          { onNavigateToDetailStable(item.id, item.apiType, item.sourceAddonBaseUrl.orEmpty()) }
+                                      )
+                                  }
+                              }
+                              veloraSpotlight?.invoke(highlights)
+                              androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+          '''+old)
+          old='        if (showHomeLoader) {'
+          assert s.count(old)==1
+          marker='                        }\n                    }\n                }\n            }\n        }\n\n'+old
+          assert s.count(marker)==1
+          s=s.replace(marker,'                        }\n                              }\n                          }\n                    }\n                }\n            }\n        }\n\n'+old)
           p.write_text(s)
           PY
       - name: Integrate motion components
