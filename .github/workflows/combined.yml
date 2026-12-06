@@ -50,11 +50,6 @@ jobs:
       - name: Apply OwnTV and Velora dependency patches
         working-directory: owntv-libmpv/buildscripts
         run: ./patch.sh
-      - name: Diagnose Android Gradle plugin availability
-        continue-on-error: true
-        run: |
-          grep -n 'android-plugin' owntv-libmpv/gradle/libs.versions.toml
-          curl -fsS https://dl.google.com/dl/android/maven2/com/android/library/com.android.library.gradle.plugin/maven-metadata.xml | grep -o '<version>9\.[0-9.]*[^<]*</version>' | tail -8
       - name: Build native libraries and AAR
         working-directory: owntv-libmpv/buildscripts
         run: ./build.sh
@@ -236,6 +231,9 @@ jobs:
           s = s.replace('minSdk = 24', 'minSdk = 26')
           assert 'dependencies {' in s
           s = s.replace('dependencies {', 'dependencies {\n    implementation("tv.own.owntv:core:1.0.73")\n    implementation("tv.own.owntv:player-core:1.0.73")', 1)
+          # OwnTV Core is built on Compose 1.12 / lifecycle 2.11 (compileSdk 37); Velora compiles against
+          # NuvioTV's API 36 toolchain (AGP 8.13.2). Keep NuvioTV's own versions; verify on device.
+          s += "\n\nconfigurations.configureEach {\n    resolutionStrategy {\n        force(\"androidx.compose:compose-bom:2026.05.01\")\n        eachDependency {\n            if (requested.group == \"androidx.lifecycle\") useVersion(\"2.8.7\")\n        }\n    }\n}\n"
           p.write_text(s)
           PY
       - name: Compare native MPV libraries before selecting shared implementation
