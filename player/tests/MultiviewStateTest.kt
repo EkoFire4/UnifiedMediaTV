@@ -10,8 +10,8 @@ fun main() {
     check(dual.add("").channels == dual.channels)
     val audible = dual.selectAudio(1)
     check(audible.audioIndex == 1)
-    check(audible.remove("a").audioIndex == 0)
-    check(audible.expand("b").channels == listOf("b"))
+    check(audible.remove(0).audioIndex == 0)
+    check(audible.expand(1).channels == listOf("b"))
     check(MultiSession.start("a", 1, 4).add("b").channels.size == 1)
     println("Multiview state regression tests passed")
 }
