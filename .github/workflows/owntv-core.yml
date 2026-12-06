@@ -1,0 +1,39 @@
+name: OwnTV core compatibility
+on:
+  push:
+    paths:
+      - '.github/workflows/owntv-core.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - run: |
+          git clone --depth 1 https://github.com/ahXN00/OwnTV_Core.git owntv
+          git -C owntv rev-parse HEAD | tee owntv-revision.txt
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install required Android SDK
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$manager"
+          "$manager" 'platforms;android-37'
+      - name: Compile and test IPTV modules
+        working-directory: owntv
+        run: |
+          chmod +x gradlew
+          ./gradlew :core:assembleRelease :player-core:assembleRelease :core:testReleaseUnitTest :player-core:testReleaseUnitTest --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owntv-core-diagnostics
+          path: |
+            owntv-revision.txt
+            owntv/**/build/outputs/aar/*.aar
+            owntv/**/build/test-results/**/*.xml
