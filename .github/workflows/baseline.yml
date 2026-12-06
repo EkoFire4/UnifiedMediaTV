@@ -63,6 +63,21 @@ jobs:
           cp sports/android/*.kt "$target/"
           ls -l "$target/"
           test -s "$target/EventMatcher.kt"
+      - name: Connect sports-first entry to upstream home route
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/nuvio/tv/ui/navigation/NuvioNavHost.kt')
+          s = p.read_text()
+          start = '            HomeScreen(\n'
+          end = '            )\n        }\n'
+          assert s.count(start) == 1
+          i = s.index(start)
+          j = s.index(end, i) + len('            )\n')
+          s = s[:i] + '            com.ekofire4.unifiedmediatv.sports.SportsHomeEntry {\n' + s[i:j] + '            }\n' + s[j:]
+          p.write_text(s)
+          PY
       - name: Build independent test APK
         working-directory: upstream
         run: |
