@@ -114,7 +114,7 @@ jobs:
           s = p.read_text()
           old = 'maven("https://jitpack.io")'
           assert s.count(old) == 1
-          p.write_text(s.replace(old, old + '\n        maven { url = uri("../owntv/build/staging-maven") }'))
+          p.write_text(s.replace(old, old + '\n        maven { url = uri("../owntv/build/staging-maven") }\n        maven { url = uri("https://ahxn00.github.io/OwnTV_Core/maven"); content { includeModule("tv.own.owntv", "libmpv") } }'))
           p = Path('upstream/app/build.gradle.kts')
           s = p.read_text()
           assert 'minSdk = 24' in s
