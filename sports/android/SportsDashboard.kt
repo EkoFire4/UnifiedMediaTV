@@ -17,6 +17,15 @@ data class SportsDashboardState(
 
 class SportsDashboard(private val registry: SportsProviderRegistry) {
     private val sports = listOf("football", "mma", "boxing", "motorsport", "basketball", "cricket", "american_football", "baseball", "ice_hockey")
+    fun observe(): kotlinx.coroutines.flow.Flow<SportsDashboardState> = kotlinx.coroutines.flow.flow {
+        while (true) {
+            val now = Instant.now()
+            val bucket = Instant.ofEpochSecond(now.epochSecond / 300 * 300)
+            emit(load(bucket))
+            kotlinx.coroutines.delay(300_000)
+        }
+    }
+
     suspend fun load(now: Instant): SportsDashboardState = coroutineScope {
         val limit = Semaphore(3)
         val until = now.plus(Duration.ofDays(7))
