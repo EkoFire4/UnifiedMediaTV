@@ -19,7 +19,7 @@ import kotlinx.coroutines.delay
 data class SpotlightItem(val title: String, val subtitle: String, val artwork: String?, val label: String, val onOpen: () -> Unit)
 
 @Composable
-fun HomeSportsSpotlight(dashboard: SportsDashboard, motionEnabled: Boolean, onSports: () -> Unit, entertainment: List<SpotlightItem> = emptyList()) {
+fun HomeSportsSpotlight(dashboard: SportsDashboard, motionEnabled: Boolean, onSports: () -> Unit, entertainment: List<SpotlightItem> = emptyList(), trailerBusy: Boolean = false, rotationEnabled: Boolean = true) {
     val feed = remember(dashboard) { dashboard.observe() }
     val state by feed.collectAsState(initial = null)
     val events = remember(state, entertainment, onSports) {
@@ -33,8 +33,8 @@ fun HomeSportsSpotlight(dashboard: SportsDashboard, motionEnabled: Boolean, onSp
     }
     var index by remember(events) { mutableStateOf(0) }
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(events, focused, motionEnabled) {
-        if (motionEnabled && !focused && events.size > 1) {
+    LaunchedEffect(events, focused, motionEnabled, trailerBusy, rotationEnabled) {
+        if (motionEnabled && rotationEnabled && !trailerBusy && !focused && events.size > 1) {
             while (true) {
                 delay(8000)
                 index = (index + 1) % events.size
