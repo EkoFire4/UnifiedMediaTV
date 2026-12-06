@@ -60,7 +60,12 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
         )
         Box(Modifier.weight(1f)) {
             if (section == "sports") RefreshingSportsHome(dashboard, emptyList(), emptyList(), {}, motionEnabled = motion)
-            else entertainment(section)
+            else if (section == "entertainment") {
+                Column(Modifier.fillMaxSize()) {
+                    HomeSportsSpotlight(dashboard, motionEnabled = motion, onSports = { section = "sports" })
+                    Box(Modifier.weight(1f)) { entertainment(section) }
+                }
+            } else entertainment(section)
         }
     }
 }
