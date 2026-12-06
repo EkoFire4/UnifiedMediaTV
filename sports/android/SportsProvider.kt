@@ -16,7 +16,10 @@ data class ProviderEvent(
     val kickoff: Instant,
     val home: String? = null,
     val away: String? = null,
-    val artworkUrl: String? = null
+    val artworkUrl: String? = null,
+    val homeCrestUrl: String? = null,
+    val awayCrestUrl: String? = null,
+    val competitionLogoUrl: String? = null
 )
 
 interface SportsProvider {
