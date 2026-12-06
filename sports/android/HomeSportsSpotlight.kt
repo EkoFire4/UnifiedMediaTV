@@ -31,9 +31,10 @@ fun HomeSportsSpotlight(dashboard: SportsDashboard, motionEnabled: Boolean, onSp
         val upcoming = sports.filterNot { it.label.startsWith("LIVE") }
         live + entertainment.take(6) + upcoming
     }
-    var index by remember(events) { mutableStateOf(0) }
+    val identities = events.map { listOf(it.title, it.subtitle, it.artwork, it.label) }
+    var index by remember(identities) { mutableStateOf(0) }
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(events, focused, motionEnabled, trailerBusy, rotationEnabled) {
+    LaunchedEffect(identities, focused, motionEnabled, trailerBusy, rotationEnabled) {
         if (motionEnabled && rotationEnabled && !trailerBusy && !focused && events.size > 1) {
             while (true) {
                 delay(8000)
@@ -43,7 +44,8 @@ fun HomeSportsSpotlight(dashboard: SportsDashboard, motionEnabled: Boolean, onSp
     }
     if (events.isEmpty()) return
     Button(onClick = { events[index].onOpen() }, modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }) {
-        Crossfade(targetState = events[index], animationSpec = tween(if (motionEnabled) 350 else 0), label = "Sports spotlight") { event ->
+        Crossfade(targetState = identities[index], animationSpec = tween(if (motionEnabled) 350 else 0), label = "Sports spotlight") { identity ->
+            val event = events.firstOrNull { listOf(it.title, it.subtitle, it.artwork, it.label) == identity } ?: events[index]
             Box(Modifier.fillMaxWidth().height(150.dp).background(Color(0xFF211633))) {
                 AsyncImage(model = event.artwork, contentDescription = null,
                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
