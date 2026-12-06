@@ -7,6 +7,7 @@ import java.time.Duration
 import org.json.JSONObject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 
 class EspnProvider(private val getJson: suspend (String) -> String) : SportsProvider {
     override val id = "espn"
@@ -23,7 +24,16 @@ class EspnProvider(private val getJson: suspend (String) -> String) : SportsProv
         require(from < until && Duration.between(from, until) <= Duration.ofDays(14))
         val selectedRoutes = if (sport == "football") listOf("soccer/eng.1", "soccer/esp.1", "soccer/ger.1", "soccer/ita.1", "soccer/fra.1", "soccer/uefa.champions") else listOf(routes[sport] ?: return emptyList())
         return kotlinx.coroutines.supervisorScope {
-            selectedRoutes.map { route -> async { loadRoute(sport, route, from, until) } }.awaitAll().flatten().distinctBy { it.externalId }
+            val limit = kotlinx.coroutines.sync.Semaphore(3)
+            val results = selectedRoutes.map { route -> async {
+                limit.withPermit {
+                    try { loadRoute(sport, route, from, until) }
+                    catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (failure: Exception) { null }
+                }
+            } }.awaitAll()
+            check(results.any { it != null }) { "All ESPN competition requests failed" }
+            results.filterNotNull().flatten().distinctBy { it.externalId }
         }
     }
     private suspend fun loadRoute(sport: String, route: String, from: Instant, until: Instant): List<ProviderEvent> {
