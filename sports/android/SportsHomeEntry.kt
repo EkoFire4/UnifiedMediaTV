@@ -29,8 +29,21 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
     var expanded by remember { mutableStateOf(preferences.getBoolean("sidebar_expanded", true)) }
     var animations by remember { mutableStateOf(preferences.getBoolean("animations", true)) }
     val motion = animations && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())
+    val profileModel: com.nuvio.tv.ui.screens.profile.ProfileSelectionViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    val profiles by profileModel.profiles.collectAsState()
+    val activeId by profileModel.activeProfileId.collectAsState()
+    val avatars by profileModel.avatarCatalog.collectAsState()
+    val activeProfile = profiles.firstOrNull { it.id == activeId }
     Row(Modifier.fillMaxSize()) {
         com.ekofire4.unifiedmediatv.interfaceui.VeloraSidebar(
+            profileHeader = {
+                activeProfile?.let { profile ->
+                    Row(Modifier.fillMaxWidth().clickable { onNavigate("profiles") }.padding(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        com.nuvio.tv.ui.components.ProfileAvatarCircle(name = profile.name, colorHex = profile.avatarColorHex, size = 32.dp, avatarImageUrl = avatars.firstOrNull { it.id == profile.avatarId }?.imageUrl)
+                        if (expanded) { Spacer(Modifier.width(8.dp)); Text(profile.name, maxLines = 1) }
+                    }
+                }
+            },
             items = listOf(
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("entertainment", "Home", "⌂"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("sports", "Sports", "S"),
