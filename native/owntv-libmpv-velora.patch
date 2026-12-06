@@ -1,0 +1,189 @@
+diff --git a/buildscripts/patches/mpv/0005-velora-unique-library-name.patch b/buildscripts/patches/mpv/0005-velora-unique-library-name.patch
+new file mode 100644
+index 0000000..a0a7d9b
+--- /dev/null
++++ b/buildscripts/patches/mpv/0005-velora-unique-library-name.patch
+@@ -0,0 +1,22 @@
++Velora: build mpv's client library as libowntv_mpv.so (SONAME libowntv_mpv.so).
++
++Why: Velora ships OwnTV's playback engine in the same APK as NuvioTV's, whose AAR also carries a
++libmpv.so with a different symbol set. Two files with one name cannot both be packaged, and two
++libraries with one SONAME cannot both be loaded. Renaming the meson target changes the file, the
++SONAME and the pkg-config name; the public headers and the mpv_* API are untouched.
++
++Drop this patch only if Velora stops shipping a second mpv engine.
++
++diff --git a/meson.build b/meson.build
++index 656d156..50acd58 100644
++--- a/meson.build
+++++ b/meson.build
++@@ -1843,7 +1843,7 @@ major = client_h_define.split('|')[0].split('<<')[0].strip('() ')
++ minor = client_h_define.split('|')[1].strip('() ')
++ client_api_version = major + '.' + minor + '.0'
++ 
++-libmpv = library('mpv', sources, dependencies: dependencies, gnu_symbol_visibility: 'hidden',
+++libmpv = library('owntv_mpv', sources, dependencies: dependencies, gnu_symbol_visibility: 'hidden',
++                  include_directories: incdir_public,
++                  link_args: cc.get_supported_link_arguments(['-Wl,-Bsymbolic']),
++                  version: client_api_version, install: get_option('libmpv'),
+diff --git a/buildscripts/scripts/ffmpeg.sh b/buildscripts/scripts/ffmpeg.sh
+index 8f2013a..7d59446 100755
+--- a/buildscripts/scripts/ffmpeg.sh
++++ b/buildscripts/scripts/ffmpeg.sh
+@@ -81,6 +81,7 @@ no_protocols=(ftp gopher gophers icecast ipfs_gateway ipns_gateway mmsh mmst pro
+ 	--extra-cflags="-I$prefix_dir/include $cpuflags" --extra-ldflags="-L$prefix_dir/lib" \
+ 	--enable-{jni,mediacodec,mbedtls,libdav1d,libxml2} --disable-vulkan \
+ 	--disable-static --enable-shared --enable-{gpl,version3} \
++	--build-suffix=_owntv \
+ 	--disable-{stripping,doc,programs} \
+ 	--disable-{muxers,encoders,devices,filters,avdevice} \
+ 	--enable-filter=$filter_list \
+@@ -92,9 +93,18 @@ no_protocols=(ftp gopher gophers icecast ipfs_gateway ipns_gateway mmsh mmst pro
+ make -j$cores
+ make DESTDIR="$prefix_dir" install
+ 
+-ln -sf "$prefix_dir"/lib/libswresample.so "$native_dir"
+-ln -sf "$prefix_dir"/lib/libavutil.so "$native_dir"
+-ln -sf "$prefix_dir"/lib/libavcodec.so "$native_dir"
+-ln -sf "$prefix_dir"/lib/libavformat.so "$native_dir"
+-ln -sf "$prefix_dir"/lib/libswscale.so "$native_dir"
+-ln -sf "$prefix_dir"/lib/libavfilter.so "$native_dir"
++# Velora: --build-suffix renames the pkg-config files too (libavcodec_owntv.pc, which Requires
++# libavutil_owntv ...), but mpv's meson asks for plain `libavcodec` etc. Publish the plain names as
++# copies whose Requires lines drop the suffix; their Libs lines keep -lavcodec_owntv, so mpv links
++# the suffixed library and nothing else.
++for pc in "$prefix_dir"/lib/pkgconfig/lib*_owntv.pc; do
++	base=$(basename "$pc" _owntv.pc)
++	sed -E '/^Requires/ s/_owntv//g' "$pc" > "$prefix_dir/lib/pkgconfig/$base.pc"
++done
++
++ln -sf "$prefix_dir"/lib/libswresample_owntv.so "$native_dir"
++ln -sf "$prefix_dir"/lib/libavutil_owntv.so "$native_dir"
++ln -sf "$prefix_dir"/lib/libavcodec_owntv.so "$native_dir"
++ln -sf "$prefix_dir"/lib/libavformat_owntv.so "$native_dir"
++ln -sf "$prefix_dir"/lib/libswscale_owntv.so "$native_dir"
++ln -sf "$prefix_dir"/lib/libavfilter_owntv.so "$native_dir"
+diff --git a/buildscripts/scripts/mpv-android.sh b/buildscripts/scripts/mpv-android.sh
+index 98ee640..f09ef96 100755
+--- a/buildscripts/scripts/mpv-android.sh
++++ b/buildscripts/scripts/mpv-android.sh
+@@ -17,10 +17,10 @@ else
+ fi
+ 
+ nativeprefix () {
+-	if [ -f $BUILD/prefix/$1/lib/libmpv.so ]; then
++	if [ -f $BUILD/prefix/$1/lib/libowntv_mpv.so ]; then
+ 		echo $BUILD/prefix/$1
+ 	else
+-		echo >&2 "Warning: libmpv.so not found in native prefix for $1, support will be omitted"
++		echo >&2 "Warning: libowntv_mpv.so not found in native prefix for $1, support will be omitted"
+ 	fi
+ }
+ 
+diff --git a/buildscripts/scripts/mpv.sh b/buildscripts/scripts/mpv.sh
+index aaef943..ebbd2ee 100755
+--- a/buildscripts/scripts/mpv.sh
++++ b/buildscripts/scripts/mpv.sh
+@@ -28,4 +28,4 @@ meson setup $build --cross-file "$prefix_dir"/crossfile.txt \
+ ninja -C $build -j$cores
+ DESTDIR="$prefix_dir" ninja -C $build install
+ 
+-ln -sf "$prefix_dir"/lib/libmpv.so "$native_dir"
++ln -sf "$prefix_dir"/lib/libowntv_mpv.so "$native_dir"
+diff --git a/libmpv/src/main/cpp/CMakeLists.txt b/libmpv/src/main/cpp/CMakeLists.txt
+index e868dde..164be65 100644
+--- a/libmpv/src/main/cpp/CMakeLists.txt
++++ b/libmpv/src/main/cpp/CMakeLists.txt
+@@ -2,22 +2,27 @@ cmake_minimum_required(VERSION 3.22.1)
+ 
+ project("libmpv")
+ 
++# Velora: every native library of this family carries the owntv_ / _owntv name, so it can ship in one
++# APK next to NuvioTV's libmpv.so / libplayer.so / libav*.so without a file or SONAME collision.
+ add_library(
+-        player
++        owntv_player
+         SHARED
+         main.cpp render.cpp log.cpp jni_utils.cpp property.cpp event.cpp
+ )
+ 
+ add_library(
+-        mpv
++        owntv_mpv
+         SHARED
+         IMPORTED
+ )
+ 
+ set_target_properties(
+-        mpv
++        owntv_mpv
+         PROPERTIES IMPORTED_LOCATION
+-        ${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libmpv.so
++        ${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libowntv_mpv.so
++        # The imported library's SONAME is what lands in DT_NEEDED: state it so CMake never falls back
++        # to the plain file name of a stock libmpv.so.
++        IMPORTED_SONAME libowntv_mpv.so
+ )
+ 
+ foreach(ffmpeg_lib avcodec swresample avutil)
+@@ -29,13 +34,14 @@ foreach(ffmpeg_lib avcodec swresample avutil)
+     set_target_properties(
+             ${ffmpeg_lib}
+             PROPERTIES IMPORTED_LOCATION
+-            ${CMAKE_CURRENT_SOURCE_DIR}/../../../../buildscripts/prefix/${ANDROID_ABI}/lib/lib${ffmpeg_lib}.so
++            ${CMAKE_CURRENT_SOURCE_DIR}/../../../../buildscripts/prefix/${ANDROID_ABI}/lib/lib${ffmpeg_lib}_owntv.so
++            IMPORTED_SONAME lib${ffmpeg_lib}_owntv.so
+     )
+ endforeach()
+ 
+ include_directories( ${CMAKE_CURRENT_SOURCE_DIR}/../../../../buildscripts/prefix/${ANDROID_ABI}/include )
+ 
+-target_link_libraries( player mpv avcodec log )
++target_link_libraries( owntv_player owntv_mpv avcodec log )
+ 
+ # ExoPlayer's FFmpeg audio decoder (ffmpeg_jni.cc), on the same shared FFmpeg as mpv. Its Java half
+ # is in OwnTV_Core; tools/inspect_aar.py checks this library and what it links.
+diff --git a/libmpv/src/main/java/dev/jdtech/mpv/MPVLib.kt b/libmpv/src/main/java/dev/jdtech/mpv/MPVLib.kt
+index 3bc7991..fda2acd 100644
+--- a/libmpv/src/main/java/dev/jdtech/mpv/MPVLib.kt
++++ b/libmpv/src/main/java/dev/jdtech/mpv/MPVLib.kt
+@@ -11,7 +11,9 @@ class MPVLib private constructor(nativePtr: Long) {
+ 
+     companion object {
+         init {
+-            val libs = arrayOf("mpv", "player")
++            // Velora: unique file names (libowntv_mpv.so, libowntv_player.so); the JNI symbols are still
++            // Java_dev_jdtech_mpv_MPVLib_*, which do not depend on the file name.
++            val libs = arrayOf("owntv_mpv", "owntv_player")
+             for (lib in libs) {
+                 System.loadLibrary(lib)
+             }
+diff --git a/tools/inspect_aar.py b/tools/inspect_aar.py
+index 6991c50..f7fe9ec 100644
+--- a/tools/inspect_aar.py
++++ b/tools/inspect_aar.py
+@@ -32,7 +32,7 @@ ABIS = {"armeabi-v7a": "", "arm64-v8a": "-arm64", "x86_64": "-x64"}  # ABI -> ff
+ PAGE = 16384
+ SIXTY_FOUR_BIT = {"arm64-v8a", "x86_64"}
+ FFMPEG_JNI = "libowntvffmpeg.so"
+-FFMPEG_JNI_NEEDS = {"libavcodec.so", "libswresample.so", "libavutil.so"}
++FFMPEG_JNI_NEEDS = {"libavcodec_owntv.so", "libswresample_owntv.so", "libavutil_owntv.so"}
+ 
+ # What a trimmed FFmpeg must still register (kind, generated list under _build*/, names). Audio: every
+ # format OwnTV's TV channels and films carry, for mpv and ExoPlayer's FFmpeg decoder alike.
+@@ -135,12 +135,12 @@ def main(aar):
+             total_raw += len(data)
+             total_deflated += len(zlib.compress(data, 9))
+             check_elf(abi, name, data, path)
+-            if name == "libmpv.so":
++            if name == "libowntv_mpv.so":
+                 versions = strings_matching(data, rb"mpv v[\w.\-]+")
+                 print(f"{abi}: {versions}")
+                 if not any(pin[:9] in v for v in versions):
+-                    fail(f"{abi}: libmpv.so is not mpv commit {pin[:9]} ({versions})")
+-            if name == "libavutil.so":
++                    fail(f"{abi}: libowntv_mpv.so is not mpv commit {pin[:9]} ({versions})")
++            if name == "libavutil_owntv.so":
+                 ffmpeg = strings_matching(data, rb"FFmpeg version [nN][\w.\-]+")
+                 print(f"{abi}: {ffmpeg}")
+         print(f"{abi}: native {total_raw / 1048576:.1f} MiB raw, {total_deflated / 1048576:.1f} MiB deflated")
