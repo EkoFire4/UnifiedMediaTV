@@ -62,6 +62,25 @@ jobs:
           mkdir -p "$target"
           cp portal/android/*.kt "$target/"
           ls -l "$target"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('upstream/app/src/main/java/com/nuvio/tv/ui/components/ProfileAvatarCircle.kt')
+          s = p.read_text()
+          old = '    val imageRequest = remember(context, avatarImageUrl, imageCrossfade) {'
+          assert s.count(old) == 1
+          s = s.replace(old, '''    val motionEnabled = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()
+              val avatarScale = androidx.compose.animation.core.animateFloatAsState(
+                  targetValue = if (isSelected && motionEnabled) 1.06f else 1f,
+                  animationSpec = androidx.compose.animation.core.tween(if (motionEnabled) 220 else 0),
+                  label = "veloraProfileAvatar"
+              )
+          ''' + old)
+          old = '        modifier = modifier\n            .size(size)'
+          assert s.count(old) == 1
+          s = s.replace(old, '        modifier = modifier\n            .graphicsLayer { scaleX = avatarScale.value; scaleY = avatarScale.value }\n            .size(size)')
+          s = s.replace('import androidx.compose.ui.graphics.Color', 'import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.graphicsLayer')
+          p.write_text(s)
+          PY
       - name: Build independent test APK
         working-directory: upstream
         run: |
