@@ -24,12 +24,17 @@ fun VeloraSidebar(items: List<VeloraNavItem>, selectedId: String, expanded: Bool
     val width by animateDpAsState(if (expanded) 220.dp else 64.dp,
         tween(if (motionEnabled) 180 else 0), label = "Velora sidebar")
     Column(modifier.width(width).fillMaxHeight().background(Color(0xFF100D20)).padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (expanded) Text("Velora", color = Color(0xFFC5A5FF), fontSize = 20.sp, modifier = Modifier.weight(1f))
+            Text(if (expanded) "«" else "»", color = Color.White, fontSize = 22.sp,
+                modifier = Modifier.clickable { onSelect("toggle") }.padding(horizontal = 12.dp))
+        }
         items.forEach { item ->
             key(item.id) {
                 var focused by remember { mutableStateOf(false) }
                 val active = focused || selectedId == item.id
-                Row(Modifier.fillMaxWidth().height(48.dp)
+                Row(Modifier.fillMaxWidth().height(40.dp)
                     .onFocusChanged { focused = it.isFocused }
                     .background(if (active) Color(0xFF53309B) else Color.Transparent, RoundedCornerShape(10.dp))
                     .clickable { onSelect(item.id) }.padding(horizontal = 12.dp),
