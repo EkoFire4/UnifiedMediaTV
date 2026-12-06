@@ -21,7 +21,11 @@ class SportsDashboard(private val registry: SportsProviderRegistry) {
         val limit = Semaphore(3)
         val until = now.plus(Duration.ofDays(7))
         val batches = sports.map { sport ->
-            async { limit.withPermit { registry.load(sport, now.minus(Duration.ofHours(12)), until) } }
+            async { limit.withPermit {
+                val future = registry.load(sport, now, until)
+                val recent = registry.load(sport, now.minus(Duration.ofHours(12)), now)
+                ProviderBatch(future.events + recent.events.filter { it.status == EventStatus.LIVE }, future.unavailable + recent.unavailable)
+            } }
         }.awaitAll()
         val events = batches.flatMap { it.events }.distinctBy { Triple(it.provider, it.sport, it.externalId) }.sortedBy { it.kickoff }
         val live = events.filter { it.status == EventStatus.LIVE }
