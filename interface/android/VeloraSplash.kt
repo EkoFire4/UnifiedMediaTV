@@ -28,13 +28,13 @@ fun VeloraSplash(motionEnabled: Boolean, modifier: Modifier = Modifier) {
             scaleX = 0.85f + 0.15f * reveal.value
             scaleY = scaleX
         }) {
-            fun polygon(vararg points: Offset): Path = Path().apply {
+            fun polygon(points: List<Offset>): Path = Path().apply {
                 moveTo(points[0].x * size.width, points[0].y * size.height)
                 points.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
                 close()
             }
-            drawPath(polygon(Offset(.05f,.12f),Offset(.25f,.12f),Offset(.5f,.65f),Offset(.75f,.12f),Offset(.95f,.12f),Offset(.5f,.95f)), Color(0xFF9254F5))
-            drawPath(polygon(Offset(.39f,.12f),Offset(.61f,.12f),Offset(.5f,.35f)), Color(0xFFE2C4FF))
+            drawPath(polygon(listOf(Offset(.05f,.12f),Offset(.25f,.12f),Offset(.5f,.65f),Offset(.75f,.12f),Offset(.95f,.12f),Offset(.5f,.95f))), Color(0xFF9254F5))
+            drawPath(polygon(listOf(Offset(.39f,.12f),Offset(.61f,.12f),Offset(.5f,.35f))), Color(0xFFE2C4FF))
         }
     }
 }
