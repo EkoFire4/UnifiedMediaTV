@@ -26,7 +26,8 @@ interface SportsProvider {
 
 data class ProviderBatch(val events: List<ProviderEvent>, val unavailable: Set<String>)
 
-class SportsProviderRegistry(private val providers: List<SportsProvider>) {
+class SportsProviderRegistry(providers: List<SportsProvider>) {
+    private val providers = providers.map { CachedSportsProvider(it) }
     suspend fun load(sport: String, from: Instant, until: Instant): ProviderBatch {
         require(from < until)
         return supervisorScope {
