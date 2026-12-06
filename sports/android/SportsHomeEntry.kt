@@ -39,6 +39,7 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("library", "Library", "L"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("search", "Search", "⌕"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("settings", "Settings", "⚙"),
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("trailers", "Trailer settings", "▶"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("motion", if (animations) "Motion on" else "Motion off", "M")
             ),
             selectedId = if (sports) "sports" else "entertainment",
