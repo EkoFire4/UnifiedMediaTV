@@ -10,8 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composable () -> Unit) {
-    var sports by remember { mutableStateOf(true) }
+fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composable (String) -> Unit) {
+    var section by remember { mutableStateOf("sports") }
     val dashboard = remember {
         val transport: suspend (String) -> String = { url ->
             withContext(Dispatchers.IO) {
@@ -35,6 +35,8 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("toggle", "Menu", "☰"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("sports", "Sports", "S"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("entertainment", "Entertainment", "E"),
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("movies", "Movies", "M"),
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("series", "Series", "T"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("discover", "Discover", "D"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("library", "Library", "L"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("search", "Search", "⌕"),
@@ -42,13 +44,13 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("trailers", "Trailer settings", "▶"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("motion", if (animations) "Motion on" else "Motion off", "M")
             ),
-            selectedId = if (sports) "sports" else "entertainment",
+            selectedId = section,
             expanded = expanded, motionEnabled = motion,
-            onSelect = { when (it) { "toggle" -> { expanded = !expanded; preferences.edit().putBoolean("sidebar_expanded", expanded).apply() }; "motion" -> { animations = !animations; preferences.edit().putBoolean("animations", animations).apply() }; "sports" -> sports = true; "entertainment" -> sports = false; else -> onNavigate(it) } }
+            onSelect = { when (it) { "toggle" -> { expanded = !expanded; preferences.edit().putBoolean("sidebar_expanded", expanded).apply() }; "motion" -> { animations = !animations; preferences.edit().putBoolean("animations", animations).apply() }; "sports", "entertainment", "movies", "series" -> section = it; else -> onNavigate(it) } }
         )
         Box(Modifier.weight(1f)) {
-            if (sports) RefreshingSportsHome(dashboard, emptyList(), emptyList(), {}, motionEnabled = motion)
-            else entertainment()
+            if (section == "sports") RefreshingSportsHome(dashboard, emptyList(), emptyList(), {}, motionEnabled = motion)
+            else entertainment(section)
         }
     }
 }
