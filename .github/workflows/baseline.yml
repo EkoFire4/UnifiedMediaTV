@@ -75,7 +75,7 @@ jobs:
           assert s.count(start) == 1
           i = s.index(start)
           j = s.index(end, i) + len('            )\n')
-          s = s[:i] + '            com.ekofire4.unifiedmediatv.sports.SportsHomeEntry {\n' + s[i:j] + '            }\n' + s[j:]
+          s = s[:i] + '            com.ekofire4.unifiedmediatv.sports.SportsHomeEntry(onNavigate = { destination -> when (destination) { "discover" -> navController.navigate(Screen.Discover.route); "library" -> navController.navigate(Screen.Library.route); "search" -> navController.navigate(Screen.Search.route); "settings" -> navController.navigate(Screen.Settings.route) } }) {\n' + s[i:j] + '            }\n' + s[j:]
           p.write_text(s)
           PY
       - name: Build independent test APK
