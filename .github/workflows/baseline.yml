@@ -1,4 +1,4 @@
-name: branding workstream baseline
+name: Velora identity build
 on:
   push:
     paths:
@@ -48,7 +48,7 @@ jobs:
           import re
           for resource in Path('app/src').glob('**/values*/strings.xml'):
               original = resource.read_text()
-              changed = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>UnifiedMediaTV\g<2>', original)
+              changed = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>Velora\g<2>', original)
               if changed != original:
                   resource.write_text(changed)
           manifest = Path('app/src/main/AndroidManifest.xml')
@@ -79,11 +79,11 @@ jobs:
             sha256sum "$apk"
             "$aapt" dump badging "$apk" > apk-badging.txt
             grep -F "package: name='com.ekofire4.unifiedmediatv'" apk-badging.txt
-            grep -F "application-label:'UnifiedMediaTV'" apk-badging.txt
+            grep -F "application-label:'Velora'" apk-badging.txt
           done < apk-list.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: branding-baseline-not-for-distribution
+          name: velora-identity-not-for-distribution
           path: |
             upstream/app/build/outputs/apk/**/*.apk
             upstream-revision.txt
