@@ -50,6 +50,11 @@ jobs:
       - name: Apply OwnTV and Velora dependency patches
         working-directory: owntv-libmpv/buildscripts
         run: ./patch.sh
+      - name: Diagnose Android Gradle plugin availability
+        continue-on-error: true
+        run: |
+          grep -n 'android-plugin' owntv-libmpv/gradle/libs.versions.toml
+          curl -fsS https://dl.google.com/dl/android/maven2/com/android/library/com.android.library.gradle.plugin/maven-metadata.xml | grep -o '<version>9\.[0-9.]*[^<]*</version>' | tail -8
       - name: Build native libraries and AAR
         working-directory: owntv-libmpv/buildscripts
         run: ./build.sh
