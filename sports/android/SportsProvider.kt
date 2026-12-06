@@ -7,6 +7,8 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withTimeoutOrNull
 
+enum class EventStatus { UNKNOWN, UPCOMING, LIVE, COMPLETED, POSTPONED, CANCELLED }
+
 data class ProviderEvent(
     val provider: String,
     val externalId: String,
@@ -19,7 +21,8 @@ data class ProviderEvent(
     val artworkUrl: String? = null,
     val homeCrestUrl: String? = null,
     val awayCrestUrl: String? = null,
-    val competitionLogoUrl: String? = null
+    val competitionLogoUrl: String? = null,
+    val status: EventStatus = EventStatus.UNKNOWN
 )
 
 interface SportsProvider {
