@@ -21,13 +21,15 @@ class SportsDashboard(private val registry: SportsProviderRegistry) {
         val limit = Semaphore(3)
         val until = now.plus(Duration.ofDays(7))
         val batches = sports.map { sport ->
-            async { limit.withPermit { registry.load(sport, now, until) } }
+            async { limit.withPermit { registry.load(sport, now.minus(Duration.ofHours(12)), until) } }
         }.awaitAll()
         val events = batches.flatMap { it.events }.distinctBy { Triple(it.provider, it.sport, it.externalId) }.sortedBy { it.kickoff }
-        val featured = events.filter { it.kickoff < now.plus(Duration.ofHours(24)) }
-            .sortedWith(compareBy<ProviderEvent> { it.artworkUrl == null }.thenBy { it.kickoff }).take(8)
+        val live = events.filter { it.status == EventStatus.LIVE }
+        val upcoming = events.filter { it.kickoff >= now && (it.status == EventStatus.UPCOMING || it.status == EventStatus.UNKNOWN) }
+        val featured = (live + upcoming.filter { it.kickoff < now.plus(Duration.ofHours(24)) })
+            .sortedWith(compareBy<ProviderEvent> { it.status != EventStatus.LIVE }.thenBy { it.artworkUrl == null }.thenBy { it.kickoff }).take(8)
         val sections = sports.filterNot { it == "mma" || it == "boxing" }.mapNotNull { sport ->
-            val fixtures = events.filter { it.sport == sport }.take(30)
+            val fixtures = upcoming.filter { it.sport == sport }.take(30)
             if (fixtures.isEmpty()) null else SportsDashboardSection(
                 sport,
                 when (sport) {
@@ -40,14 +42,15 @@ class SportsDashboard(private val registry: SportsProviderRegistry) {
                 fixtures
             )
         }
-        val fights = events.filter { it.sport == "mma" || it.sport == "boxing" }.take(30)
-        val major = events.filter { event ->
+        val fights = (live + upcoming).filter { it.sport == "mma" || it.sport == "boxing" }.take(30)
+        val major = (live + upcoming).filter { event ->
             val league = event.competition.lowercase(java.util.Locale.ROOT)
             event.sport == "mma" || event.sport == "boxing" ||
                 league.contains("champions league") || league.contains("world cup") ||
                 league.contains("formula 1") || league.contains("super bowl")
         }.take(20)
         val highlights = buildList {
+            if (live.isNotEmpty()) add(SportsDashboardSection("live", "Live Now", live.take(30)))
             if (major.isNotEmpty()) add(SportsDashboardSection("major", "Major Events", major))
             if (fights.isNotEmpty()) add(SportsDashboardSection("fights", "Fight Night", fights))
         }
