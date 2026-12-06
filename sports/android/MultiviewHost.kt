@@ -1,6 +1,10 @@
 package com.ekofire4.unifiedmediatv.playerui
 
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 
@@ -8,9 +12,19 @@ import androidx.compose.ui.graphics.Color
 fun MultiviewHost(
     session: MultiSession,
     onSessionChange: (MultiSession) -> Unit,
-    resolveStream: (String) -> String?
+    resolveStream: (String) -> String?,
+    onRequestChannel: (() -> Unit)? = null
 ) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            if (onRequestChannel != null) TextButton(onClick = onRequestChannel, enabled = session.channels.size < session.limit) { Text("Add channel") }
+            MultiLayout.entries.filter { it.slots == session.channels.size }.forEach { layout ->
+                TextButton(onClick = { onSessionChange(session.selectLayout(layout)) }, enabled = layout != session.layout) { Text(layout.name) }
+            }
+            TextButton(onClick = { onSessionChange(session.remove(session.audioIndex)) }, enabled = session.channels.size > 1) { Text("Remove audio-selected tile") }
+        }
     MultiviewScreen(
+        modifier = Modifier.weight(1f),
         session = session,
         onAudio = { onSessionChange(session.selectAudio(it)) },
         onExpand = { onSessionChange(session.expand(it)) },
@@ -23,4 +37,5 @@ fun MultiviewHost(
             }
         }
     )
+    }
 }
