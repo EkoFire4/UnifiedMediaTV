@@ -46,7 +46,17 @@ class EspnProvider(private val getJson: suspend (String) -> String) : SportsProv
                     "away" -> { away = name; awayCrest = crest }
                 }
             }
-            ProviderEvent(id, eventId, sport, league, title, kickoff, home, away, homeCrestUrl = homeCrest, awayCrestUrl = awayCrest, competitionLogoUrl = leagueLogo)
+            val type = item.optJSONObject("status")?.optJSONObject("type")
+            val statusName = type?.optString("name").orEmpty()
+            val status = when {
+                statusName.contains("POSTPONED") -> EventStatus.POSTPONED
+                statusName.contains("CANCEL") -> EventStatus.CANCELLED
+                type?.optBoolean("completed") == true -> EventStatus.COMPLETED
+                type?.optString("state") == "in" -> EventStatus.LIVE
+                type?.optString("state") == "pre" -> EventStatus.UPCOMING
+                else -> EventStatus.UNKNOWN
+            }
+            ProviderEvent(id, eventId, sport, league, title, kickoff, home, away, homeCrestUrl = homeCrest, awayCrestUrl = awayCrest, competitionLogoUrl = leagueLogo, status = status)
         }
     }
 }
