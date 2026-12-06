@@ -175,7 +175,7 @@ jobs:
               with zipfile.ZipFile(p) as z:
                   for name in z.namelist():
                       if not name.startswith('jni/') or not name.endswith('.so'): continue
-                      if 'mpv' not in p.name.lower() and 'mpv' not in name.lower(): continue
+                      if p.name not in ('lib.aar', 'libmpv-2026.12.0.aar') and 'mpv' not in p.name.lower(): continue
                       data=z.read(name)
                       dest=out / (p.stem+'-'+name.replace('/','-'))
                       dest.write_bytes(data)
@@ -206,6 +206,36 @@ jobs:
               print('OwnTV-only MPV API:',sorted(k for k in y-x if k.startswith('mpv_')))
               print('Nuvio dependencies:',sorted(needed(a)))
               print('OwnTV dependencies:',sorted(needed(b)))
+          PY
+      - name: Audit complete native dependency families and JNI imports
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess
+          root=pathlib.Path('native-audit')
+          def symbols(p):
+              out=subprocess.check_output(['readelf','--dyn-syms','--wide',str(p)],text=True)
+              defined=set(); required=set()
+              for line in out.splitlines():
+                  v=line.split()
+                  if len(v)<8 or v[4] not in ('GLOBAL','WEAK'): continue
+                  name=v[7].split('@')[0]
+                  if v[6]=='UND':
+                      if v[4]=='GLOBAL': required.add(name)
+                  else: defined.add(name)
+              return defined,required
+          with (root/'family-comparison.symbols.txt').open('w') as report:
+              for abi in ('arm64-v8a','armeabi-v7a','x86_64'):
+                  a={p.name.split('-jni-',1)[1]:p for p in root.glob('lib-jni-'+abi+'-*.so')}
+                  b={p.name.split('-jni-',1)[1]:p for p in root.glob('libmpv-2026.12.0-jni-'+abi+'-*.so')}
+                  print(abi,'Nuvio',sorted(a),'OwnTV',sorted(b),file=report)
+                  for name in sorted(a.keys() & b.keys()):
+                      x,u=symbols(a[name]); y,v=symbols(b[name])
+                      print(name,'Nuvio-only exports',sorted(x-y),'OwnTV-only exports',sorted(y-x),file=report)
+                  for family in (a,b):
+                      for name,p in family.items():
+                          x,u=symbols(p)
+                          print(p.name,'JNI exports',sorted(k for k in x if k.startswith('Java_')),'strong imports',sorted(u),file=report)
           PY
       - uses: actions/upload-artifact@v4
         with:
