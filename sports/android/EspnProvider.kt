@@ -8,6 +8,7 @@ import org.json.JSONObject
 
 class EspnProvider(private val getJson: suspend (String) -> String) : SportsProvider {
     override val id = "espn"
+    private fun image(value: String?): String? = value?.takeIf { it.startsWith("https://") }
     private val routes = mapOf(
         "football" to "soccer/eng.1",
         "basketball" to "basketball/nba",
@@ -23,6 +24,7 @@ class EspnProvider(private val getJson: suspend (String) -> String) : SportsProv
         val dates = fmt.format(from) + "-" + fmt.format(until)
         val root = JSONObject(getJson("https://site.api.espn.com/apis/site/v2/sports/$route/scoreboard?dates=$dates&limit=100"))
         val league = root.optJSONArray("leagues")?.optJSONObject(0)?.optString("name").orEmpty()
+        val leagueLogo = image(root.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("logos")?.optJSONObject(0)?.optString("href"))
         val items = root.optJSONArray("events") ?: return emptyList()
         return (0 until items.length()).mapNotNull { index ->
             val item = items.optJSONObject(index) ?: return@mapNotNull null
@@ -33,15 +35,18 @@ class EspnProvider(private val getJson: suspend (String) -> String) : SportsProv
             val teams = item.optJSONArray("competitions")?.optJSONObject(0)?.optJSONArray("competitors")
             var home: String? = null
             var away: String? = null
+            var homeCrest: String? = null
+            var awayCrest: String? = null
             if (teams != null) for (i in 0 until teams.length()) {
                 val team = teams.optJSONObject(i) ?: continue
                 val name = team.optJSONObject("team")?.optString("displayName")?.takeIf { it.isNotBlank() }
+                val crest = image(team.optJSONObject("team")?.optString("logo"))
                 when (team.optString("homeAway")) {
-                    "home" -> home = name
-                    "away" -> away = name
+                    "home" -> { home = name; homeCrest = crest }
+                    "away" -> { away = name; awayCrest = crest }
                 }
             }
-            ProviderEvent(id, eventId, sport, league, title, kickoff, home, away)
+            ProviderEvent(id, eventId, sport, league, title, kickoff, home, away, homeCrestUrl = homeCrest, awayCrestUrl = awayCrest, competitionLogoUrl = leagueLogo)
         }
     }
 }
