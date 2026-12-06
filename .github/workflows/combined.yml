@@ -360,9 +360,16 @@ jobs:
           done < apk-list.txt
       - name: Verify native isolation in the packaged APK
         run: |
+          : > native-verification.md
           while IFS= read -r apk; do
-            python3 velora/tools/verify_native.py "$apk" --report native-verification.md \
-              --require-abi arm64-v8a --require-abi armeabi-v7a
+            case "$apk" in
+              *universal*) req="--require-abi arm64-v8a --require-abi armeabi-v7a" ;;
+              *arm64-v8a*) req="--require-abi arm64-v8a" ;;
+              *armeabi-v7a*) req="--require-abi armeabi-v7a" ;;
+              *) req="" ;;  # x86 split: OwnTV_libmpv ships no 32-bit x86 engine, so only Nuvio is checked
+            esac
+            python3 velora/tools/verify_native.py "$apk" --report "report-$(basename "$apk").md" $req
+            cat "report-$(basename "$apk").md" >> native-verification.md
           done < apk-list.txt
       - uses: actions/upload-artifact@v4
         if: always()
