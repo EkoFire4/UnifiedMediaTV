@@ -38,6 +38,20 @@ jobs:
             sed -i 's/^coreKtx = "1.19.0"$/coreKtx = "1.17.0"/; s/^okhttp = "5.5.0"$/okhttp = "5.3.2"/' "$catalog"
             git -C owntv diff > sdk-compatibility.patch
           fi
+      - name: Use explicitly installed Java toolchain
+        working-directory: owntv
+        run: |
+          java -version
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("settings.gradle.kts")
+          s = p.read_text()
+          block = 'plugins {\n    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"\n}\n'
+          assert s.count(block) == 1
+          p.write_text(s.replace(block, ""))
+          PY
+          printf '\norg.gradle.java.installations.auto-download=false\n' >> gradle.properties
+          git diff > ../sdk-compatibility.patch
       - name: Compile IPTV modules
         working-directory: owntv
         run: |
