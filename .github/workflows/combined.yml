@@ -164,6 +164,30 @@ jobs:
                       with open(str(dest)+'.symbols.txt','w') as report:
                           subprocess.run(['readelf','-d','-Ws',str(dest)],stdout=report,check=True)
           PY
+      - name: Compare MPV exported symbols and shared dependencies
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, re
+          root=pathlib.Path('native-audit')
+          def exports(p):
+              s=subprocess.check_output(['readelf','--dyn-syms','--wide',str(p)],text=True)
+              return {line.split()[7].split('@')[0] for line in s.splitlines() if len(line.split())>=8 and line.split()[4] in ('GLOBAL','WEAK') and line.split()[6]!='UND'}
+          def needed(p):
+              s=subprocess.check_output(['readelf','-d',str(p)],text=True)
+              return set(re.findall(r'\(NEEDED\).*?\[([^\]]+)\]',s))
+          for abi in ('arm64-v8a','armeabi-v7a','x86_64'):
+              a=root / ('lib-jni-'+abi+'-libmpv.so')
+              b=root / ('libmpv-2026.12.0-jni-'+abi+'-libmpv.so')
+              if not a.exists() or not b.exists():
+                  print(abi,'missing binary'); continue
+              x,y=exports(a),exports(b)
+              print(abi,'Nuvio exports',len(x),'OwnTV exports',len(y))
+              print('Nuvio-only MPV API:',sorted(k for k in x-y if k.startswith('mpv_')))
+              print('OwnTV-only MPV API:',sorted(k for k in y-x if k.startswith('mpv_')))
+              print('Nuvio dependencies:',sorted(needed(a)))
+              print('OwnTV dependencies:',sorted(needed(b)))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: velora-native-compatibility-audit
