@@ -1,8 +1,9 @@
-name: sports workstream baseline
+name: Android sports integration
 on:
   push:
     paths:
       - '.github/workflows/baseline.yml'
+      - 'sports/android/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - uses: actions/checkout@v4
       - name: Fetch upstream source
         run: |
           git init upstream
@@ -54,6 +56,12 @@ jobs:
           manifest = Path('app/src/main/AndroidManifest.xml')
           manifest.write_text(manifest.read_text().replace('android:scheme="nuvio"', 'android:scheme="unifiedmediatv"'))
           PY
+      - name: Integrate sports matcher into Android source
+        run: |
+          target=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/sports
+          mkdir -p "$target"
+          cp sports/android/EventMatcher.kt "$target/"
+          test -s "$target/EventMatcher.kt"
       - name: Build independent test APK
         working-directory: upstream
         run: |
@@ -83,7 +91,7 @@ jobs:
           done < apk-list.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: sports-baseline-not-for-distribution
+          name: sports-integration-not-for-distribution
           path: |
             upstream/app/build/outputs/apk/**/*.apk
             upstream-revision.txt
