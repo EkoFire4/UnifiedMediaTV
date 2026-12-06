@@ -23,8 +23,11 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
             }
         })))
     }
-    var expanded by remember { mutableStateOf(true) }
-    val motion = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("velora_interface", android.content.Context.MODE_PRIVATE) }
+    var expanded by remember { mutableStateOf(preferences.getBoolean("sidebar_expanded", true)) }
+    var animations by remember { mutableStateOf(preferences.getBoolean("animations", true)) }
+    val motion = animations && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())
     Row(Modifier.fillMaxSize()) {
         com.ekofire4.unifiedmediatv.interfaceui.VeloraSidebar(
             items = listOf(
@@ -34,11 +37,12 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("discover", "Discover", "D"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("library", "Library", "L"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("search", "Search", "⌕"),
-                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("settings", "Settings", "⚙")
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("settings", "Settings", "⚙"),
+                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("motion", if (animations) "Motion on" else "Motion off", "M")
             ),
             selectedId = if (sports) "sports" else "entertainment",
             expanded = expanded, motionEnabled = motion,
-            onSelect = { when (it) { "toggle" -> expanded = !expanded; "sports" -> sports = true; "entertainment" -> sports = false; else -> onNavigate(it) } }
+            onSelect = { when (it) { "toggle" -> { expanded = !expanded; preferences.edit().putBoolean("sidebar_expanded", expanded).apply() }; "motion" -> { animations = !animations; preferences.edit().putBoolean("animations", animations).apply() }; "sports" -> sports = true; "entertainment" -> sports = false; else -> onNavigate(it) } }
         )
         Box(Modifier.weight(1f)) {
             if (sports) RefreshingSportsHome(dashboard, emptyList(), emptyList(), {}, motionEnabled = motion)
