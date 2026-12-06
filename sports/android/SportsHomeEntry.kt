@@ -33,7 +33,6 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
         com.ekofire4.unifiedmediatv.interfaceui.VeloraSidebar(
             items = listOf(
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("entertainment", "Home", "⌂"),
-                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("toggle", "Menu", "☰"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("sports", "Sports", "S"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("movies", "Movies", "M"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("series", "Series", "T"),
@@ -41,8 +40,6 @@ fun SportsHomeEntry(onNavigate: (String) -> Unit = {}, entertainment: @Composabl
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("library", "Library", "L"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("search", "Search", "⌕"),
                 com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("settings", "Settings", "⚙"),
-                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("trailers", "Trailer settings", "▶"),
-                com.ekofire4.unifiedmediatv.interfaceui.VeloraNavItem("motion", if (animations) "Motion on" else "Motion off", "M")
             ),
             selectedId = section,
             expanded = expanded, motionEnabled = motion,
