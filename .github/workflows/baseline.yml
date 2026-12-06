@@ -89,12 +89,12 @@ jobs:
           s=nav.read_text()
           old='else -> Unit } }) {\n            HomeScreen(\n'
           assert s.count(old)==1
-          nav.write_text(s.replace(old,'else -> Unit } }) { section ->\n            HomeScreen(\n                veloraSection = section,\n'))
+          nav.write_text(s.replace(old,'else -> Unit } }) { section, spotlight ->\n            HomeScreen(\n                veloraSection = section,\n                veloraSpotlight = spotlight,\n'))
           p=Path('upstream/app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt')
           s=p.read_text()
           old='    viewModel: HomeViewModel = hiltViewModel(),'
           assert s.count(old)==1
-          s=s.replace(old,old+'\n    veloraSection: String = "entertainment",')
+          s=s.replace(old,old+'\n    veloraSection: String = "entertainment",\n    veloraSpotlight: (@Composable (List<com.ekofire4.unifiedmediatv.sports.SpotlightItem>) -> Unit)? = null,')
           old='    val latestContinueWatchingClickAction ='
           assert s.count(old)==1
           s=s.replace(old,'''    if (veloraSection == "movies" || veloraSection == "series") {
