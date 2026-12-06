@@ -5,6 +5,8 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.Duration
 import org.json.JSONObject
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 
 class EspnProvider(private val getJson: suspend (String) -> String) : SportsProvider {
     override val id = "espn"
@@ -19,7 +21,12 @@ class EspnProvider(private val getJson: suspend (String) -> String) : SportsProv
     )
     override suspend fun events(sport: String, from: Instant, until: Instant): List<ProviderEvent> {
         require(from < until && Duration.between(from, until) <= Duration.ofDays(14))
-        val route = routes[sport] ?: return emptyList()
+        val selectedRoutes = if (sport == "football") listOf("soccer/eng.1", "soccer/esp.1", "soccer/ger.1", "soccer/ita.1", "soccer/fra.1", "soccer/uefa.champions") else listOf(routes[sport] ?: return emptyList())
+        return kotlinx.coroutines.supervisorScope {
+            selectedRoutes.map { route -> async { loadRoute(sport, route, from, until) } }.awaitAll().flatten().distinctBy { it.externalId }
+        }
+    }
+    private suspend fun loadRoute(sport: String, route: String, from: Instant, until: Instant): List<ProviderEvent> {
         val fmt = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC)
         val dates = fmt.format(from) + "-" + fmt.format(until)
         val root = JSONObject(getJson("https://site.api.espn.com/apis/site/v2/sports/$route/scoreboard?dates=$dates&limit=100"))
