@@ -66,7 +66,99 @@
             "maximum": 6
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "profileIndex"
+            ],
+            "properties": {
+              "profileIndex": {
+                "const": 1
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "profileIndex"
+            ],
+            "properties": {
+              "profileIndex": {
+                "const": 2
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "profileIndex"
+            ],
+            "properties": {
+              "profileIndex": {
+                "const": 3
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "profileIndex"
+            ],
+            "properties": {
+              "profileIndex": {
+                "const": 4
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "profileIndex"
+            ],
+            "properties": {
+              "profileIndex": {
+                "const": 5
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "profileIndex"
+            ],
+            "properties": {
+              "profileIndex": {
+                "const": 6
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        }
+      ]
     },
     "sources": {
       "type": "array",
