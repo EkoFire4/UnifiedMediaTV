@@ -7,10 +7,93 @@ on:
 permissions:
   contents: read
 jobs:
+  # Rebuilds OwnTV's native playback family (mpv, FFmpeg, JNI bridge) with unique file names and
+  # SONAMEs, from the exact OwnTV_libmpv commit that produced tv.own.owntv:libmpv:2026.12.0, so it can
+  # share one APK with NuvioTV's libmpv.so / libplayer.so / libav*.so. See native/ and docs/.
+  owntv-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: velora
+      - name: Fetch pinned OwnTV_libmpv source and apply the Velora rename patch
+        run: |
+          git clone https://github.com/ahXN00/OwnTV_libmpv.git owntv-libmpv
+          git -C owntv-libmpv checkout --detach 6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
+          test "$(git -C owntv-libmpv rev-parse HEAD)" = 6b1c82d00e6d1f7a1c7bee6959020ba5b4029380
+          git -C owntv-libmpv apply --check velora/native/owntv-libmpv-velora.patch
+          git -C owntv-libmpv apply velora/native/owntv-libmpv-velora.patch
+          git -C owntv-libmpv rev-parse HEAD | tee owntv-libmpv-revision.txt
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          build-root-directory: owntv-libmpv
+      - name: Symlink SDK
+        working-directory: owntv-libmpv/buildscripts
+        run: |
+          mkdir sdk
+          ln -s "${ANDROID_HOME}" ./sdk/android-sdk-linux
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm
+          sudo pip3 install --break-system-packages meson pyelftools
+      - name: Download native dependencies
+        working-directory: owntv-libmpv/buildscripts
+        env:
+          IN_CI: 1
+        run: ./download.sh
+      - name: Apply OwnTV and Velora dependency patches
+        working-directory: owntv-libmpv/buildscripts
+        run: ./patch.sh
+      - name: Build native libraries and AAR
+        working-directory: owntv-libmpv/buildscripts
+        run: ./build.sh
+      - name: Check the OwnTV build contract (renamed)
+        working-directory: owntv-libmpv
+        run: python3 tools/inspect_aar.py libmpv/build/outputs/aar/libmpv-release.aar | tee contract.txt
+      - name: Show packaged library names
+        working-directory: owntv-libmpv
+        run: |
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            echo "== $abi"
+            unzip -l libmpv/build/outputs/aar/libmpv-release.aar "jni/$abi/*" | awk '{print $4}' | grep '\.so$'
+          done
+          # No stock name may survive in the OwnTV family.
+          if unzip -Z1 libmpv/build/outputs/aar/libmpv-release.aar | grep -E '^jni/[^/]+/(libmpv|libplayer|libav[a-z]+|libsw[a-z]+)\.so$'; then
+            echo "::error::OwnTV AAR still carries a stock-named native library"; exit 1
+          fi
+      - name: Publish rebuilt libmpv to local Maven staging (same coordinates and version as upstream)
+        working-directory: owntv-libmpv
+        run: ./gradlew :libmpv:publishReleasePublicationToStagingRepository -PlibVersion=2026.12.0 --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owntv-libmpv-staging
+          path: owntv-libmpv/build/staging-maven
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owntv-libmpv-contract
+          path: |
+            owntv-libmpv/contract.txt
+            owntv-libmpv-revision.txt
+          if-no-files-found: error
   core:
+    needs: owntv-native
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - uses: actions/checkout@v7
+        with:
+          path: velora
+      - uses: actions/download-artifact@v8
+        with:
+          name: owntv-libmpv-staging
+          path: native-staging
       - run: |
           git clone https://github.com/ahXN00/OwnTV_Core.git owntv
           git -C owntv checkout --detach 3edf94bee33d3c6b77d762705d9498a7ebfe7dda
@@ -141,7 +224,7 @@ jobs:
           s = p.read_text()
           old = 'maven("https://jitpack.io")'
           assert s.count(old) == 1
-          p.write_text(s.replace(old, old + '\n        maven { url = uri("../owntv/build/staging-maven") }\n        maven { url = uri("https://ahxn00.github.io/OwnTV_Core/maven"); content { includeModule("tv.own.owntv", "libmpv") } }'))
+          p.write_text(s.replace(old, old + '\n        maven { url = uri("../owntv/build/staging-maven") }\n        maven { url = uri("../native-staging"); content { includeModule("tv.own.owntv", "libmpv") } }'))
           p = Path('upstream/app/build.gradle.kts')
           s = p.read_text()
           assert 'minSdk = 24' in s
@@ -272,6 +355,17 @@ jobs:
             grep -F "package: name='com.ekofire4.unifiedmediatv'" apk-badging.txt
             grep -F "application-label:'Velora'" apk-badging.txt
           done < apk-list.txt
+      - name: Verify native isolation in the packaged APK
+        run: |
+          while IFS= read -r apk; do
+            python3 velora/tools/verify_native.py "$apk" --report native-verification.md \
+              --require-abi arm64-v8a --require-abi armeabi-v7a
+          done < apk-list.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: velora-native-verification
+          path: native-verification.md
       - uses: actions/upload-artifact@v4
         with:
           name: velora-combined-dependency-not-for-distribution

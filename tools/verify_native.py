@@ -184,7 +184,12 @@ def main():
         def jni_count(lib, prefix):
             return sum(1 for s in libs[lib]["defined"] if s.startswith(prefix)) if lib in libs else -1
 
+        has_owntv = counts["owntv"] > 0
+        if not has_owntv and abi not in args.require_abi:
+            say(f"  WARN {abi}: no OwnTV engine in this ABI (OwnTV_libmpv ships armeabi-v7a, arm64-v8a, x86_64 only)")
         for lib, prefix in (("libowntv_player.so", "Java_dev_jdtech_mpv_MPVLib_"), ("libplayer.so", "Java_is_xyz_mpv_MPV_")):
+            if lib == "libowntv_player.so" and not has_owntv and abi not in args.require_abi:
+                continue
             n = jni_count(lib, prefix)
             if n < 1:
                 fail(f"{abi}/{lib}: exports no {prefix}* JNI symbols ({'missing' if n < 0 else 'none found'})")
@@ -192,7 +197,7 @@ def main():
                 say(f"{lib}: {n} {prefix}* JNI exports")
         if "libowntvffmpeg.so" in libs and "JNI_OnLoad" not in libs["libowntvffmpeg.so"]["defined"]:
             fail(f"{abi}/libowntvffmpeg.so: JNI_OnLoad not exported")
-        elif "libowntvffmpeg.so" not in libs:
+        elif "libowntvffmpeg.so" not in libs and (has_owntv or abi in args.require_abi):
             fail(f"{abi}: libowntvffmpeg.so missing (Media3 FFmpeg audio decoder for OwnTV)")
 
         for f, info in sorted(libs.items()):
