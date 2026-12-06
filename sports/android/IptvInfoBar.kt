@@ -3,6 +3,8 @@ package com.ekofire4.unifiedmediatv.playerui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
+import androidx.tv.material3.Button
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,11 +16,13 @@ data class ProgrammeInfo(val title: String, val startMs: Long, val endMs: Long)
 data class ChannelInfo(val number: String, val name: String, val now: ProgrammeInfo?, val next: ProgrammeInfo?, val streamDetails: String = "")
 
 @Composable
-fun IptvInfoBar(info: ChannelInfo, revealToken: Long, timeoutSeconds: Int = 5, modifier: Modifier = Modifier) {
+fun IptvInfoBar(info: ChannelInfo, revealToken: Long, timeoutSeconds: Int = 5, modifier: Modifier = Modifier, actions: Map<String, () -> Unit> = emptyMap()) {
     var visible by remember { mutableStateOf(true) }
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(info.number, info.name, revealToken, timeoutSeconds) {
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(info.number, info.name, revealToken, timeoutSeconds, focused) {
         visible = true
+        if (focused) return@LaunchedEffect
         delay(timeoutSeconds.coerceIn(2, 30) * 1000L)
         visible = false
     }
@@ -52,6 +56,16 @@ fun IptvInfoBar(info: ChannelInfo, revealToken: Long, timeoutSeconds: Int = 5, m
             Column(Modifier.weight(1f)) {
                 Text("NEXT", color = Color(0xFFC4A5FF))
                 Text(info.next?.title ?: "Programme information unavailable", color = Color.White)
+            }
+        }
+        if (actions.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.onFocusChanged { focused = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Channels", "EPG", "Multiview", "Audio", "Subtitles", "Settings").forEach { label ->
+                    actions[label]?.let { action ->
+                        Button(onClick = action) { Text(label) }
+                    }
+                }
             }
         }
     }
