@@ -20,5 +20,15 @@ been shown to work end to end.
   download URL and Downloader short code.
 - Authorised IPTV test streams and DRM licences.
 
-## Order of work
-A (in progress) -> B -> C -> D -> F -> E (after owner decisions) -> G.
+## Order of work (agreed priorities, see docs/master-feature-spec.md, 31 sections)
+1. Stable Nuvio + OwnTV integration: done (native isolation, CI-verified, not device-tested).
+2. Functional Live TV, IPTV configuration, guide and playback: IN PROGRESS (Package A, spec sections 6 to 9).
+3. Channel overlay and sports-to-channel playback (Package B overlay, Package C matching; sections 9, 11).
+4. Installable core APK and Firestick acceptance testing: needs the owner's device.
+5. Consolidate cinematic interface and entertainment (D, F; sections 1 to 5, 18 to 21, 26).
+6. Remote configuration, QR pairing, profiles (E; sections 22 to 25). Needs owner decisions.
+7. Multiview, trailers, remaining enhancements (sections 10, 21).
+8. Final regression testing and production release (G; sections 30, 31).
+
+Per the spec's own scope note, some inherited capabilities are unconfirmed against current source; no new features
+or branding changes are authorised by it.
