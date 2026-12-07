@@ -601,7 +601,8 @@ jobs:
           cat > notes.md <<NOTES
           TEST BUILD, NOT PRODUCTION. Not tested on a device. Do not rely on it.
           Built from run ${GITHUB_RUN_ID} (commit ${GITHUB_SHA}). Native library isolation checks passed in CI.
-          Uses a separate test application ID, so it installs alongside any other app.
+          Uses the real Velora application ID (com.ekofire4.unifiedmediatv) and is debug-signed, so it will NOT install over an app signed with a different key.
+          Requires Android 8.0 (API 26) or newer. Fire TV Stick 4K 1st gen (Android 7.1) and older devices cannot install it.
 
           Source and licences: this APK combines NuvioTV, OwnTV Core and mpv/FFmpeg (GPL family).
           The corresponding source and exact pinned upstream revisions are in this repository (see docs/native-architecture.md and the workflow at this commit)
