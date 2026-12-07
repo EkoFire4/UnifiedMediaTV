@@ -5,6 +5,11 @@ on:
       - '.github/workflows/combined.yml'
       - 'live/android/**'
   workflow_dispatch:
+    inputs:
+      publish_test_release:
+        description: 'After a green build, publish the universal APK as a clearly-labelled TEST pre-release'
+        type: boolean
+        default: false
 concurrency:
   group: combined-${{ github.ref }}
   cancel-in-progress: true
@@ -568,3 +573,41 @@ jobs:
             upstream-revision.txt
             apk-list.txt
           if-no-files-found: error
+
+  # Manual only. Publishes an UNTESTED test build (never production) from this same run's own artifact,
+  # so no APK is rebuilt or re-uploaded by hand. Runs only after the native verifier and APK validation passed.
+  publish-test-release:
+    needs: core
+    if: ${{ inputs.publish_test_release }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: velora-combined-dependency-not-for-distribution
+          path: dl
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          find dl -name '*.apk' | sort | tee all-apks.txt
+          apk=$(grep -i universal all-apks.txt | head -1)
+          if [ -z "$apk" ]; then echo "No universal APK found; refusing to guess"; exit 1; fi
+          tag="test-$(date -u +%Y%m%d-%H%M)-run${GITHUB_RUN_ID}"
+          cp "$apk" Velora-test.apk
+          unzip -tq Velora-test.apk
+          sha256sum Velora-test.apk | tee Velora-test.apk.sha256
+          cat > notes.md <<NOTES
+          TEST BUILD, NOT PRODUCTION. Not tested on a device. Do not rely on it.
+          Built from run ${GITHUB_RUN_ID} (commit ${GITHUB_SHA}). Native library isolation checks passed in CI.
+          Uses a separate test application ID, so it installs alongside any other app.
+
+          Source and licences: this APK combines NuvioTV, OwnTV Core and mpv/FFmpeg (GPL family).
+          The corresponding source and exact pinned upstream revisions are in this repository (see docs/native-architecture.md and the workflow at this commit)
+          and at the upstream projects named there. Upstream attribution and licences are retained.
+          SHA-256: $(cut -d' ' -f1 Velora-test.apk.sha256)
+          NOTES
+          gh release create "$tag" Velora-test.apk Velora-test.apk.sha256 --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Velora TEST build (untested) $tag" --notes-file notes.md
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Velora-test.apk" | tee -a "$GITHUB_STEP_SUMMARY"
