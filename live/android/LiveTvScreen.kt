@@ -1,6 +1,13 @@
 package com.ekofire4.unifiedmediatv.live
 
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,11 +46,14 @@ import tv.own.owntv.core.sync.SyncScopeChoice
  * Credentials are held only in local state and handed to OwnTV Core; they are never logged.
  */
 @Composable
-fun LiveTvScreen(onPlay: (ChannelEntity) -> Unit = {}) {
+fun LiveTvScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val runtime = remember { OwnTvRuntime.start(context) }
     val koin = runtime.getOrNull()
+    var playing by remember { mutableStateOf<ChannelEntity?>(null) }
+    val playback = remember(koin) { koin?.let { runCatching { OwnTvPlayback.create(context, it) }.getOrNull() } }
+    DisposableEffect(playback) { onDispose { playback?.release() } }
 
     var channels by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
     var status by remember { mutableStateOf("") }
@@ -64,6 +74,36 @@ fun LiveTvScreen(onPlay: (ChannelEntity) -> Unit = {}) {
         else withContext(Dispatchers.IO) { OwnTvRuntime.channels(k).allForSources(ids, 5000) }
     }
     LaunchedEffect(koin) { runCatching { reload() } }
+
+    val current = playing
+    if (current != null && playback != null) {
+        BackHandler { playback.tune.stop(); playing = null }
+        val onExo by playback.tune.liveOnExo.collectAsState()
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+                SurfaceView(ctx).apply {
+                    visibility = if (onExo) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(h: SurfaceHolder) { playback.exo.setSurface(h.surface) }
+                        override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) {}
+                        override fun surfaceDestroyed(h: SurfaceHolder) { playback.exo.detachSurface(h.surface) }
+                    })
+                }
+            }, update = { it.visibility = if (onExo) android.view.View.VISIBLE else android.view.View.INVISIBLE })
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+                SurfaceView(ctx).apply {
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(h: SurfaceHolder) { playback.player.attachSurface(h.surface) }
+                        override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) { playback.player.setSurfaceSize(w, hh) }
+                        override fun surfaceDestroyed(h: SurfaceHolder) { playback.player.detachSurface(h.surface) }
+                    })
+                }
+            }, update = { it.visibility = if (onExo) android.view.View.INVISIBLE else android.view.View.VISIBLE })
+            Text(current.name, color = Color.White, modifier = Modifier.padding(24.dp))
+        }
+        LaunchedEffect(current.id) { playback.tune.tune(current) }
+        return
+    }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp)) {
         Text("Live TV", style = MaterialTheme.typography.headlineMedium)
@@ -130,7 +170,7 @@ fun LiveTvScreen(onPlay: (ChannelEntity) -> Unit = {}) {
             items(shown, key = { it.id }) { row ->
                 Text(
                     (row.number?.let { "$it  " } ?: "") + row.name,
-                    modifier = Modifier.fillMaxWidth().clickable { byId[row.id]?.let(onPlay) }.padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { byId[row.id]?.let { playing = it } }.padding(12.dp),
                     color = Color.Unspecified,
                 )
             }
