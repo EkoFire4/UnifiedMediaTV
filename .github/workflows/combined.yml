@@ -41,10 +41,10 @@ jobs:
           if [ "$API" != "26" ]; then
             echo "::warning::EXPERIMENTAL native build for API $API (supported build is API 26)"
             sed -i "s/local apilvl=26/local apilvl=$API/" owntv-libmpv/buildscripts/build.sh
-            sed -i "s/APP_PLATFORM=android-26/APP_PLATFORM=android-$API/" owntv-libmpv/buildscripts/shaderc.sh
+            sed -i "s/APP_PLATFORM=android-26/APP_PLATFORM=android-$API/" owntv-libmpv/buildscripts/scripts/shaderc.sh
             sed -i "s/minSdk = 26/minSdk = $API/" owntv-libmpv/libmpv/build.gradle.kts
             grep -n "apilvl=$API" owntv-libmpv/buildscripts/build.sh
-            grep -n "android-$API" owntv-libmpv/buildscripts/shaderc.sh
+            grep -n "android-$API" owntv-libmpv/buildscripts/scripts/shaderc.sh
             grep -n "minSdk = $API" owntv-libmpv/libmpv/build.gradle.kts
           fi
           git -C owntv-libmpv rev-parse HEAD | tee owntv-libmpv-revision.txt
