@@ -3,7 +3,11 @@ on:
   push:
     paths:
       - '.github/workflows/combined.yml'
+      - 'live/android/**'
   workflow_dispatch:
+concurrency:
+  group: combined-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
