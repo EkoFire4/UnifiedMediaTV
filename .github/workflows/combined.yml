@@ -468,7 +468,10 @@ jobs:
           s = s.replace(old, old + '                            add(Screen.LiveTv.route)\n')
           old = '                            add(\n                                DrawerItem(\n                                    route = Screen.Calendar.route,'
           assert s.count(old) == 1
-          s = s.replace(old, '                            add(\n                                DrawerItem(\n                                    route = Screen.LiveTv.route,\n                                    label = "Live TV",\n                                    icon = androidx.compose.material.icons.Icons.Default.LiveTv\n                                )\n                            )\n' + old)
+          s = s.replace(old, '                            add(\n                                DrawerItem(\n                                    route = Screen.LiveTv.route,\n                                    label = "Live TV",\n                                    icon = Icons.Default.LiveTv\n                                )\n                            )\n' + old)
+          imp = 'import androidx.compose.material.icons.filled.Explore\n'
+          assert s.count(imp) == 1
+          s = s.replace(imp, imp + 'import androidx.compose.material.icons.filled.LiveTv\n')
           ma.write_text(s)
           PY
       - name: Integrate motion components
