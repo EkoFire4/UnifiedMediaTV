@@ -265,7 +265,7 @@ jobs:
           assert 'minSdk = 24' in s
           s = s.replace('minSdk = 24', 'minSdk = 26')
           assert 'dependencies {' in s
-          s = s.replace('dependencies {', 'dependencies {\n    implementation("tv.own.owntv:core:1.0.73")\n    implementation("tv.own.owntv:player-core:1.0.73")\n    ksp("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.20")', 1)
+          s = s.replace('dependencies {', 'dependencies {\n    implementation("tv.own.owntv:core:1.0.73")\n    implementation("tv.own.owntv:player-core:1.0.73")\n    implementation("io.insert-koin:koin-android:4.2.2")\n    ksp("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.20")', 1)
           # OwnTV Core is built on Compose 1.12 / lifecycle 2.11 (compileSdk 37); Velora compiles against
           # NuvioTV's API 36 toolchain (AGP 8.13.2). Keep NuvioTV's own versions; verify on device.
           s += "\n\nconfigurations.configureEach {\n    resolutionStrategy {\n        force(\"androidx.compose:compose-bom:2026.05.01\")\n        eachDependency {\n            if (requested.group == \"androidx.lifecycle\") useVersion(\"2.8.7\")\n            if (requested.group == \"org.jetbrains.kotlin\" && requested.name == \"kotlin-metadata-jvm\") useVersion(\"2.4.20\")\n        }\n    }\n}\n"
@@ -372,6 +372,10 @@ jobs:
           cp velora/sports/android/*.kt "$target/"
           cp velora/portal/android/*.kt "$target/"
           cp velora/integration/owntv/OwnTvInfoAdapter.kt "$target/"
+          live=upstream/app/src/main/java/com/ekofire4/unifiedmediatv/live
+          mkdir -p "$live"
+          cp velora/live/android/*.kt "$live/"
+          test -s "$live/LiveTvLogic.kt"
           ls -l "$target/"
           test -s "$target/EventMatcher.kt"
       - name: Connect sports-first entry to upstream home route
@@ -436,6 +440,32 @@ jobs:
           assert s.count(marker)==1
           s=s.replace(marker,'                        }\n                              }\n                          }\n                    }\n                }\n            }\n        }\n\n'+old)
           p.write_text(s)
+          PY
+      - name: Connect Live TV (OwnTV) route and sidebar entry
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          base = Path('upstream/app/src/main/java/com/nuvio/tv')
+          sc = base / 'ui/navigation/Screen.kt'
+          s = sc.read_text()
+          old = '    data object Library : Screen("library")\n'
+          assert s.count(old) == 1
+          sc.write_text(s.replace(old, old + '    data object LiveTv : Screen("live_tv")\n'))
+          nav = base / 'ui/navigation/NuvioNavHost.kt'
+          s = nav.read_text()
+          old = '        rootComposable(Screen.Library.route) {\n'
+          assert s.count(old) == 1
+          s = s.replace(old, '        rootComposable(Screen.LiveTv.route) {\n            com.ekofire4.unifiedmediatv.live.LiveTvScreen()\n        }\n\n' + old)
+          nav.write_text(s)
+          ma = base / 'MainActivity.kt'
+          s = ma.read_text()
+          old = '                            add(Screen.Library.route)\n'
+          assert s.count(old) == 1
+          s = s.replace(old, old + '                            add(Screen.LiveTv.route)\n')
+          old = '                            add(\n                                DrawerItem(\n                                    route = Screen.Calendar.route,'
+          assert s.count(old) == 1
+          s = s.replace(old, '                            add(\n                                DrawerItem(\n                                    route = Screen.LiveTv.route,\n                                    label = "Live TV",\n                                    icon = androidx.compose.material.icons.Icons.Default.LiveTv\n                                )\n                            )\n' + old)
+          ma.write_text(s)
           PY
       - name: Integrate motion components
         run: |
